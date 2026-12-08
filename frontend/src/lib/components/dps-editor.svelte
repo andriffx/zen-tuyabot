@@ -30,13 +30,13 @@
 
 <div class="space-y-3">
 	<div class="flex items-center justify-between">
-		<p class="text-sm font-medium">Pemetaan DPS</p>
+		<p class="text-sm font-medium">DPS mapping</p>
 		<button type="button" class="text-xs underline underline-offset-2" onclick={resetToTemplate}>
-			Reset ke template {type}
+			Reset to template {type}
 		</button>
 	</div>
 	<p class="text-xs text-muted-foreground">
-		Isi nomor DP dari perangkat. Kosongkan yang tidak dipakai.
+		Enter the device data point numbers. Leave unused fields blank.
 	</p>
 
 	<div class="grid grid-cols-2 gap-3">
@@ -55,6 +55,6 @@
 		{/each}
 	</div>
 	{#if Object.keys(dps).length === 0}
-		<p class="text-xs text-amber-600">Belum ada DP yang dipetakan; perangkat tidak bisa dikontrol.</p>
+		<p class="text-xs text-amber-600">Map a data point before controlling this device.</p>
 	{/if}
 </div>

@@ -23,15 +23,15 @@
 <Dialog bind:open>
 	<DialogContent class="sm:max-w-sm">
 		<DialogHeader>
-			<DialogTitle>Konfirmasi kontrol</DialogTitle>
+			<DialogTitle>Confirm device control</DialogTitle>
 			<DialogDescription>
-				{deviceLabel} memiliki watchdog: perangkat ini bisa dimatikan otomatis oleh sistem.
-				Lanjutkan?
+				The watchdog can turn {deviceLabel} off automatically.
+				Continue?
 			</DialogDescription>
 		</DialogHeader>
 		<DialogFooter>
-			<Button variant="outline" onclick={() => (open = false)}>Batal</Button>
-			<Button onclick={() => { open = false; onConfirm(); }}>Lanjutkan</Button>
+			<Button variant="outline" onclick={() => (open = false)}>Cancel</Button>
+			<Button onclick={() => { open = false; onConfirm(); }}>Continue</Button>
 		</DialogFooter>
 	</DialogContent>
 </Dialog>

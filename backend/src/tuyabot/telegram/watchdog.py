@@ -1,13 +1,12 @@
 """Per-device auto-off watchdog.
 
-Armed when a device with `features.watchdog` is switched on by a role that
-cannot switch it off again — a role that can only turn the pump on has no way
-to stop it, so the system must. While armed it samples power; if the device
-looks idle (a pump with no water) or exceeds the maximum duration, it is
-switched off. A role that can switch the device off never arms it.
+Armed when a device with `features.watchdog` is switched on by a selected role.
+Devices using the default policy arm it for actors without switch-off access.
+While armed it samples power and switches the device off when idle or over
+the maximum duration.
 
-Cancelled — and not re-armed — while maintenance is on: turning a pump off in
-the middle of maintenance is not the intended behaviour.
+Scheduled maintenance keeps auto-off running. A database restore prevents new
+watchdog jobs from being armed.
 """
 
 from __future__ import annotations
@@ -43,17 +42,14 @@ class Watchdog:
         return devices_repo.get_setting(device_id, key, DEFAULTS[key])
 
     def should_arm(self, device: dict[str, Any], role_id: int | None) -> bool:
-        """Arm when the actor cannot switch the device off themselves.
-
-        This mirrors the reference: a role that can only switch the pump on has
-        no way to stop it, so the system must. A role that can switch it off is
-        trusted to do so, and no watchdog runs. Deriving the rule from the
-        permission means it cannot drift out of sync with it.
-        """
+        """Use the selected roles when the device has a custom policy."""
         if not dps_module.has_feature(device, "watchdog"):
             return False
         if role_id is None:
             return False
+        selected = device.get("watchdog_role_ids")
+        if selected is not None:
+            return role_id in selected
         # Reuse the same function the control paths use, so the two can never
         # disagree: it already accounts for manage_devices and for the
         # per-device row.
@@ -65,8 +61,9 @@ class Watchdog:
             user_name: str | None = None, actor_kind: str | None = None) -> None:
         from ..maintenance import service as maintenance_service
 
-        if maintenance_service.is_on():
-            logger.info("[WATCHDOG] maintenance aktif; tidak mengarm %s", device["name"])
+        maintenance = maintenance_service.active()
+        if maintenance is not None and maintenance_service.is_restoring(maintenance):
+            logger.info("[WATCHDOG] restore database aktif; tidak mengarm %s", device["name"])
             return
         self.cancel(device["id"])
         task = asyncio.create_task(self._loop(device), name=f"watchdog:{device['name']}")
@@ -244,9 +241,8 @@ def sync_after_control(
 
     An off command always cancels: the pump is off, so there is nothing left to
     auto-off, and a stale task would fire later for no reason. An on command
-    arms only when this role cannot switch it off; a role that can switch it off
-    cancels instead, so a watchdog armed by an earlier, less privileged actor
-    does not outlive the person who is now in control.
+    follows the device's trigger policy and cancels the previous timer if the
+    current actor does not trigger it.
     """
     if not on:
         dog.cancel(device["id"])

@@ -83,10 +83,10 @@ if (startedAtSetup) {
 	await page.fill('#confirm', PASS);
 	await page.click('button[type=submit]');
 	await page.waitForTimeout(2000);
-	check('setup reaches the follow-up step', await page.isVisible('text=Setup selesai'));
+	check('setup reaches the follow-up step', await page.isVisible('text=Setup complete'));
 	await shot('02-setup-done');
 
-	await page.click('text=Lewati, buka dashboard');
+	await page.click('text=Skip to dashboard');
 } else {
 	console.log('NOTE  instance already set up — logging in instead of running the wizard');
 	await shot('01-login');
@@ -110,20 +110,20 @@ check(
 	navLabels.map((text) => text.trim()).join(', ')
 );
 
-check('API badge rendered', await page.isVisible('text=API'));
-check('realtime badge rendered', await page.isVisible('text=Realtime'));
-check('user menu present', await page.isVisible('button[aria-label="Akun"]'));
-check('theme toggle present', await page.isVisible('button[aria-label="Tema"]'));
+check('API badge rendered', await page.isVisible('text=API online'));
+check('realtime badge rendered', await page.isVisible('text=Live updates'));
+check('user menu present', await page.isVisible('button[aria-label="Account"]'));
+check('theme toggle present', await page.isVisible('button[aria-label="Theme"]'));
 await page.waitForTimeout(1500); // let the success toast clear
 await shot('03-dashboard');
 
 // The SSE badge must actually become "connected", not merely exist.
 await page.waitForFunction(
-	() => !document.body.innerText.includes('Realtime terputus'),
+	() => !document.body.innerText.includes('Live updates disconnected'),
 	undefined,
 	{ timeout: 8000 }
 );
-check('SSE stream connected', !(await page.isVisible('text=Realtime terputus')));
+check('SSE stream connected', !(await page.isVisible('text=Live updates disconnected')));
 
 // ── 4. Devices page renders through the real API ───────────────────────────
 await page.click('a[data-slot="sidebar-menu-button"][href="/devices"]');
@@ -132,12 +132,12 @@ check('navigates to /devices', new URL(page.url()).pathname === '/devices', page
 check('devices heading visible', await page.isVisible('h1:has-text("Devices")'));
 check(
 	'devices page shows the empty state for a fresh install',
-	await page.isVisible('text=Belum ada perangkat terdaftar')
+	await page.isVisible('text=No devices have been added')
 );
 await shot('04-devices');
 
 // ── 5. Device create dialog opens (form renders, not a crash) ──────────────
-await page.click('text=Tambah device pertama');
+await page.click('text=Add your first device');
 await page.waitForTimeout(700);
 check('device dialog opens', await page.isVisible('#dev-name'));
 check('DPS editor is prefilled from the template', (await page.inputValue('#dps-switch')) === '1');
@@ -146,9 +146,9 @@ await page.keyboard.press('Escape');
 await page.waitForTimeout(400);
 
 // ── 6. Dark mode ───────────────────────────────────────────────────────────
-await page.click('button[aria-label="Tema"]');
+await page.click('button[aria-label="Theme"]');
 await page.waitForTimeout(300);
-await page.click('text=Gelap');
+await page.click('text=Dark');
 await page.waitForTimeout(700);
 check(
 	'dark class applied to html',
@@ -157,9 +157,9 @@ check(
 await shot('06-dark');
 
 // ── 7. Logout ──────────────────────────────────────────────────────────────
-await page.click('button[aria-label="Akun"]');
+await page.click('button[aria-label="Account"]');
 await page.waitForTimeout(400);
-await page.click('text=Keluar');
+await page.click('text=Sign out');
 await page.waitForTimeout(2000);
 check('logout returns to /login', new URL(page.url()).pathname === '/login', page.url());
 await shot('07-login');
@@ -169,7 +169,7 @@ await page.fill('#username', USER);
 await page.fill('#password', 'salah-sekali');
 await page.click('button[type=submit]');
 await page.waitForTimeout(1500);
-check('wrong password shows an inline error', await page.isVisible('text=Username atau password salah'));
+check('wrong password shows an inline error', await page.isVisible('text=Incorrect username or password'));
 check('wrong password does not navigate away', new URL(page.url()).pathname === '/login');
 
 // ── 9. Correct login works ─────────────────────────────────────────────────

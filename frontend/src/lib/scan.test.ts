@@ -41,7 +41,7 @@ describe('scan.run', () => {
 				async () => job('running'),
 				{ intervalMs: 1, timeoutMs: 15 }
 			)
-		).rejects.toThrow('batas waktu');
+		).rejects.toThrow('timed out');
 	});
 
 	it('stops polling as soon as the controller aborts', async () => {

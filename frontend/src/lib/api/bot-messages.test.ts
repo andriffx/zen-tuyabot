@@ -20,8 +20,8 @@ describe('groupByCategory', () => {
 
 describe('categoryLabel', () => {
 	it('names the known groups', () => {
-		expect(categoryLabel('deny')).toBe('Penolakan');
-		expect(categoryLabel('notify')).toBe('Notifikasi otomatis');
+		expect(categoryLabel('deny')).toBe('Access denied');
+		expect(categoryLabel('notify')).toBe('Automated notifications');
 	});
 
 	it('falls back to the prefix for an unknown group', () => {

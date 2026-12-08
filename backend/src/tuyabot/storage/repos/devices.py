@@ -3,10 +3,22 @@
 from __future__ import annotations
 
 import json
+import re
+import unicodedata
 from typing import Any
 
 from ...devices import dps as dps_module
 from .. import db
+from . import roles as roles_repo
+
+WATCHDOG_ROLE_SETTING = "watchdog.trigger_role_ids"
+
+_DEVICE_SELECT = f"""
+    SELECT d.*, setting.value AS watchdog_role_ids
+    FROM devices d
+    LEFT JOIN device_settings setting
+      ON setting.device_id = d.id AND setting.key = '{WATCHDOG_ROLE_SETTING}'
+"""
 
 
 class DeviceError(ValueError):
@@ -16,10 +28,38 @@ class DeviceError(ValueError):
         self.message = message
 
 
+def _telegram_icon(value: Any) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        icon = value.strip()
+        if not icon:
+            return None
+        if re.fullmatch(r"[#*0-9]\ufe0f?\u20e3", icon):
+            return icon
+        if len(icon) <= 16:
+            symbols = [unicodedata.category(char).startswith("S") for char in icon]
+            if any(symbols) and all(
+                symbol or char in "\u200d\ufe0e\ufe0f" or "\U000e0020" <= char <= "\U000e007f"
+                for char, symbol in zip(icon, symbols, strict=True)
+            ):
+                return icon
+    raise DeviceError("telegram_icon", "Gunakan emoji untuk ikon Telegram (maksimal 16 karakter).")
+
+
+def _description(value: Any) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or len(value.strip()) > 300:
+        raise DeviceError("description", "Deskripsi harus berupa teks maksimal 300 karakter.")
+    return value.strip() or None
+
+
 def _row_to_device(row) -> dict[str, Any]:
     device = dict(row)
     device["dps"] = json.loads(device.get("dps") or "{}")
     device["features"] = json.loads(device.get("features") or "{}")
+    device["watchdog_role_ids"] = json.loads(device.get("watchdog_role_ids") or "null")
     # DEPRECATED: access_roles hanya dipertahankan agar migrasi 0005 dapat
     # mem-backfill role_device_access. Sumber otorisasi kini role_device_access;
     # jangan tambahkan pemakaian baru. Penghapusan kolom menyusul di migrasi
@@ -30,10 +70,10 @@ def _row_to_device(row) -> dict[str, Any]:
 
 
 def list_all(*, active_only: bool = False) -> list[dict[str, Any]]:
-    query = "SELECT * FROM devices"
+    query = _DEVICE_SELECT
     if active_only:
-        query += " WHERE is_active = 1"
-    query += " ORDER BY sort_order, label, id"
+        query += " WHERE d.is_active = 1"
+    query += " ORDER BY d.sort_order, d.label, d.id"
     with db.connection() as cur:
         cur.execute(query)
         return [_row_to_device(row) for row in cur.fetchall()]
@@ -41,14 +81,14 @@ def list_all(*, active_only: bool = False) -> list[dict[str, Any]]:
 
 def get(device_id: int) -> dict[str, Any] | None:
     with db.connection() as cur:
-        cur.execute("SELECT * FROM devices WHERE id = ?", (device_id,))
+        cur.execute(_DEVICE_SELECT + " WHERE d.id = ?", (device_id,))
         row = cur.fetchone()
         return _row_to_device(row) if row else None
 
 
 def get_by_name(name: str) -> dict[str, Any] | None:
     with db.connection() as cur:
-        cur.execute("SELECT * FROM devices WHERE name = ?", (name,))
+        cur.execute(_DEVICE_SELECT + " WHERE d.name = ?", (name,))
         row = cur.fetchone()
         return _row_to_device(row) if row else None
 
@@ -58,6 +98,8 @@ def create(payload: dict[str, Any]) -> int:
     if not name or not name.replace("-", "").replace("_", "").isalnum():
         raise DeviceError("name", "nama perangkat wajib (huruf, angka, - atau _)")
     device_type = str(payload.get("type") or "plug")
+    telegram_icon = _telegram_icon(payload.get("telegram_icon"))
+    description = _description(payload.get("description"))
     if device_type not in dps_module.DEVICE_TYPES:
         raise DeviceError("type", f"tipe harus salah satu: {', '.join(dps_module.DEVICE_TYPES)}")
 
@@ -83,8 +125,8 @@ def create(payload: dict[str, Any]) -> int:
                 """
                 INSERT INTO devices
                     (name, label, tuya_id, local_key, ip, version, type, dps,
-                     features, access_roles, is_active, sort_order)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     features, access_roles, is_active, sort_order, telegram_icon, description)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     name,
@@ -99,9 +141,13 @@ def create(payload: dict[str, Any]) -> int:
                     json.dumps(sorted(access_roles)),
                     1 if payload.get("is_active", True) else 0,
                     int(payload.get("sort_order") or 0),
+                    telegram_icon,
+                    description,
                 ),
             )
-            return int(cur.lastrowid)
+            device_id = int(cur.lastrowid)
+            _save_watchdog_roles(device_id, payload)
+            return device_id
     except Exception as exc:
         message = str(exc)
         if "devices.name" in message:
@@ -114,6 +160,8 @@ def create(payload: dict[str, Any]) -> int:
 _FIELD_TO_COLUMN = {
     "name": "name",
     "label": "label",
+    "telegram_icon": "telegram_icon",
+    "description": "description",
     "ip": "ip",
     "local_key": "local_key",
     "version": "version",
@@ -128,6 +176,20 @@ def _throw(condition: bool, code: str, message: str) -> None:
         raise DeviceError(code, message)
 
 
+def _save_watchdog_roles(device_id: int, payload: dict[str, Any]) -> None:
+    if "watchdog_role_ids" not in payload:
+        return
+    ids = payload["watchdog_role_ids"]
+    if ids is not None:
+        if not isinstance(ids, list) or any(type(role_id) is not int for role_id in ids):
+            raise DeviceError("watchdog_role_ids", "Pilih role pemicu watchdog yang valid")
+        known = {role["id"] for role in roles_repo.list_all()}
+        if not set(ids) <= known:
+            raise DeviceError("watchdog_role_ids", "Ada role pemicu watchdog yang tidak ditemukan")
+        ids = sorted(set(ids))
+    set_setting(device_id, WATCHDOG_ROLE_SETTING, ids)
+
+
 def update(device_id: int, payload: dict[str, Any]) -> None:
     current = get(device_id)
     if current is None:
@@ -138,7 +200,11 @@ def update(device_id: int, payload: dict[str, Any]) -> None:
         if key not in payload:
             continue
         value = payload[key]
-        if key == "is_active":
+        if key == "telegram_icon":
+            value = _telegram_icon(value)
+        elif key == "description":
+            value = _description(value)
+        elif key == "is_active":
             value = 1 if value else 0
         elif key == "version":
             value = float(value)
@@ -173,17 +239,19 @@ def update(device_id: int, payload: dict[str, Any]) -> None:
         )
         fields["access_roles"] = json.dumps(sorted(roles))
 
-    if not fields:
+    if not fields and "watchdog_role_ids" not in payload:
         return
 
-    assignments = ", ".join(f"{column} = ?" for column in fields)
+    assignments = [f"{column} = ?" for column in fields]
+    assignments.append("updated_at = datetime('now','localtime')")
     values = [*fields.values(), device_id]
     try:
         with db.connection(immediate=True) as cur:
             cur.execute(
-                f"UPDATE devices SET {assignments}, updated_at = datetime('now','localtime') WHERE id = ?",
+                f"UPDATE devices SET {', '.join(assignments)} WHERE id = ?",
                 values,
             )
+            _save_watchdog_roles(device_id, payload)
     except Exception as exc:
         message = str(exc)
         if "devices.name" in message:

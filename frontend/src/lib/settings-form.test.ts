@@ -86,8 +86,8 @@ describe('settingsForm', () => {
 		expect(form.groups.map((group) => group.name)).toEqual([
 			'Monitoring',
 			'Backup',
-			'Sistem',
-			'Tampilan'
+			'System',
+			'Appearance'
 		]);
 		expect(form.groups[0].fields.map((field) => field.key)).toEqual(['a.x', 'a.z']);
 	});
@@ -109,26 +109,26 @@ describe('settingsForm', () => {
 	it('validates ranges before sending', () => {
 		const form = settingsForm.fromSchema(schema, { 'a.x': 1 });
 		form.set('a.x', 11);
-		expect(form.validate()).toEqual([{ key: 'a.x', message: 'Maksimal 10' }]);
+		expect(form.validate()).toEqual([{ key: 'a.x', message: 'Maximum 10' }]);
 
 		form.set('a.x', -1);
-		expect(form.validate()).toEqual([{ key: 'a.x', message: 'Minimal 0' }]);
+		expect(form.validate()).toEqual([{ key: 'a.x', message: 'Minimum 0' }]);
 	});
 
 	it('rejects non-integers and non-numbers', () => {
 		const form = settingsForm.fromSchema(schema, { 'a.x': 1 });
 		form.set('a.x', 2.5);
-		expect(form.validate()).toEqual([{ key: 'a.x', message: 'Harus bilangan bulat' }]);
+		expect(form.validate()).toEqual([{ key: 'a.x', message: 'Must be a whole number' }]);
 
 		form.set('a.x', 'teks');
-		expect(form.validate()).toEqual([{ key: 'a.x', message: 'Harus angka' }]);
+		expect(form.validate()).toEqual([{ key: 'a.x', message: 'Must be a number' }]);
 	});
 
 	it('validates enum choices', () => {
 		const form = settingsForm.fromSchema(schema, { 'ui.theme': 'system' });
 		form.set('ui.theme', 'neon');
 		expect(form.validate()).toEqual([
-			{ key: 'ui.theme', message: 'Pilih salah satu: system, light, dark' }
+			{ key: 'ui.theme', message: 'Choose one: system, light, dark' }
 		]);
 	});
 

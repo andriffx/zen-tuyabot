@@ -6,16 +6,19 @@ describe('format', () => {
 		expect(format.watts(12.34)).toBe('12.3 W');
 		expect(format.watts(0)).toBe('0.0 W');
 		expect(format.watts(null)).toBe('--');
-		expect(format.volts(219.6)).toBe('220 V');
-		expect(format.amps(0.456)).toBe('0.46 A');
+		expect(format.volts(220.7)).toBe('220,7 V');
+		expect(format.volts(227)).toBe('227 V');
+		expect(format.amps(0.456)).toBe('0.456 A');
+		expect(format.amps(0.004)).toBe('0.004 A');
+		expect(format.amps(0)).toBe('0.000 A');
 	});
 
-	it('formats ages in Indonesian', () => {
-		expect(format.age(5)).toBe('5 detik lalu');
-		expect(format.age(120)).toBe('2 menit lalu');
-		expect(format.age(7200)).toBe('2 jam lalu');
-		expect(format.age(172800)).toBe('2 hari lalu');
-		expect(format.age(null)).toBe('belum ada data');
+	it('formats ages in English', () => {
+		expect(format.age(5)).toBe('5 seconds ago');
+		expect(format.age(120)).toBe('2 minutes ago');
+		expect(format.age(7200)).toBe('2 hours ago');
+		expect(format.age(172800)).toBe('2 days ago');
+		expect(format.age(null)).toBe('No data yet');
 	});
 
 	it('formats bytes', () => {

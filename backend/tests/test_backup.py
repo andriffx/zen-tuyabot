@@ -160,9 +160,9 @@ def test_prune_removes_old_files(populated, monkeypatch):
     assert not path.exists()
 
 
-def test_maintenance_blocks_non_auth_routes(client, login_as):
+def test_restore_maintenance_blocks_non_auth_routes(client, login_as):
     login_as("superadmin")
-    maintenance_service.enable("uji")
+    maintenance_service.enable("restore database", restoring=True)
     try:
         assert client.get("/api/settings").status_code == 503
         assert client.get("/api/auth/me").status_code in (200, 401)

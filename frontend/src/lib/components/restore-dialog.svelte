@@ -68,7 +68,7 @@
 		stage = null;
 
 		if (!valid || !form.file) {
-			submitError = 'Pilih file, isi password, dan ketik RESTORE untuk konfirmasi.';
+			submitError = 'Select a file, enter your password, and type RESTORE to confirm.';
 			return;
 		}
 
@@ -76,7 +76,7 @@
 		try {
 			const result = await backupApi.restore(form.toFormData());
 			toast.success(
-				`Restore selesai. Skema ${result.from_version} → ${result.schema_version}.`
+				`Restore completed. Schema ${result.from_version} → ${result.schema_version}.`
 			);
 			open = false;
 			onRestored();
@@ -87,10 +87,10 @@
 					? (restoreStageText[stage] ?? failure.detail)
 					: failure.detail;
 			} else {
-				submitError = 'Restore gagal tanpa keterangan.';
+				submitError = 'Restore failed without further details.';
 			}
 			// The server keeps maintenance on after a failed restore.
-			toast.error('Restore gagal. Sistem tetap dalam maintenance.');
+			toast.error('Restore failed. Maintenance mode is still active.');
 		} finally {
 			uploading = false;
 		}
@@ -103,23 +103,22 @@
 			<DialogHeader>
 				<DialogTitle>Restore database</DialogTitle>
 				<DialogDescription>
-					Seluruh data saat ini diganti dengan isi file backup. Semua sesi dicabut dan sistem
-					masuk maintenance selama proses.
+					Restoring this backup replaces all current data, ends all sessions, and enables maintenance mode during the restore.
 				</DialogDescription>
 			</DialogHeader>
 
 			<div class="space-y-3 py-4">
 				<div class="space-y-1">
-					<Label for="restore-file">File backup (.db)</Label>
+					<Label for="restore-file">Backup file (.db)</Label>
 					<Input id="restore-file" type="file" accept=".db,application/octet-stream" onchange={pickFile} />
-					<p class="text-xs text-muted-foreground">Maksimal 200 MB.</p>
+					<p class="text-xs text-muted-foreground">Maximum 200 MB.</p>
 					{#if form.error}
 						<p class="text-xs text-destructive">{form.error}</p>
 					{/if}
 				</div>
 
 				<div class="space-y-1">
-					<Label for="restore-password">Password akun Anda</Label>
+					<Label for="restore-password">Your account password</Label>
 					<Input
 						id="restore-password"
 						type="password"
@@ -134,7 +133,7 @@
 				</div>
 
 				<div class="space-y-1">
-					<Label for="restore-confirm">Ketik RESTORE</Label>
+					<Label for="restore-confirm">Type RESTORE</Label>
 					<Input
 						id="restore-confirm"
 						value={confirm}
@@ -149,14 +148,14 @@
 
 				{#if submitError}
 					<Alert variant="destructive">
-						<AlertTitle>Restore gagal{stage ? ` (${stage})` : ''}</AlertTitle>
+						<AlertTitle>Restore failed{stage ? ` (${stage})` : ''}</AlertTitle>
 						<AlertDescription>{submitError}</AlertDescription>
 					</Alert>
 				{/if}
 			</div>
 
 			<DialogFooter>
-				<Button type="button" variant="outline" onclick={() => (open = false)}>Batal</Button>
+				<Button type="button" variant="outline" onclick={() => (open = false)}>Cancel</Button>
 				<Button type="submit" variant="destructive" disabled={uploading || !valid || !form.file}>
 					{uploading ? 'Memulihkan…' : 'Restore'}
 				</Button>

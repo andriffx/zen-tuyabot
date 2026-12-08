@@ -16,6 +16,17 @@ describe('nav', () => {
 		expect(nav.visibleItems(() => true)).toHaveLength(12);
 	});
 
+	it('provides tab titles for app, detail and guest routes', () => {
+		for (const { href, label } of nav.items) {
+			expect(nav.titleFor(href)).toBe(`Zen Tuyabot | ${label}`);
+		}
+		expect(nav.titleFor('/devices/3')).toBe('Zen Tuyabot | Devices');
+		expect(nav.titleFor('/roles/3')).toBe('Zen Tuyabot | Roles');
+		expect(nav.titleFor('/login')).toBe('Zen Tuyabot | Sign in');
+		expect(nav.titleFor('/setup')).toBe('Zen Tuyabot | Initial Setup');
+		expect(nav.titleFor('/devices-old')).toBe('Zen Tuyabot');
+	});
+
 	it('every entry declares a permission from the backend catalog', () => {
 		// The web has one account, so entries tag the bot permission area they
 		// belong to; these are the four keys in access/permissions.py.

@@ -15,10 +15,14 @@ import asyncio
 import logging
 from typing import Any
 
-from telegram.ext import Application, ApplicationBuilder
+from telegram import Update
+from telegram.error import TelegramError
+from telegram.ext import Application, ApplicationBuilder, ApplicationHandlerStop, TypeHandler
 
+from ..maintenance import service as maintenance_service
 from ..settings import service as settings_service
 from ..storage.repos import bots as bots_repo
+from ..storage.repos import telegram_users
 from . import guards, handlers
 
 logger = logging.getLogger(__name__)
@@ -29,6 +33,8 @@ CONFLICT_HINT = (
 )
 
 REDACTED = "[token]"
+MAINTENANCE_NOTICE = "🛠️ Zen Tuyabot sedang dalam pemeliharaan."
+MAINTENANCE_FINISHED = "✅ Pemeliharaan selesai. Bot Zen Tuyabot sudah bisa digunakan kembali."
 
 
 def _sanitize(message: str, token: str | None) -> str:
@@ -52,6 +58,7 @@ class BotManager:
         self._apps: dict[int, Application] = {}
         self._status: dict[int, str] = {}
         self._lock = asyncio.Lock()
+        self._menu_lock = asyncio.Lock()
 
     # ── introspection ──
     def status(self) -> dict[int, str]:
@@ -84,6 +91,49 @@ class BotManager:
                     "[TELEGRAM] gagal kirim ke %s (parse_mode=%s): %s", chat_id, parse_mode, exc
                 )
         return False
+
+    async def refresh_user_menu(self, telegram_id: int) -> None:
+        # Serialize refreshes and resolve the role just before sending so a rapid
+        # second edit cannot leave the keyboard on the previous role.
+        async with self._menu_lock:
+            async with self._lock:
+                applications = list(self._apps.items())
+            if not applications:
+                return
+
+            principal = guards.resolve(telegram_id, record_activity=False)
+            keyboard = handlers.menu_keyboard(principal)
+            for bot_id, application in applications:
+                try:
+                    await application.bot.send_message(
+                        chat_id=telegram_id,
+                        text="Menu diperbarui sesuai akses Anda.",
+                        reply_markup=keyboard,
+                    )
+                except TelegramError as exc:
+                    logger.info("[TELEGRAM] menu bot %s tidak terkirim (%s)", bot_id, type(exc).__name__)
+
+    async def refresh_role_menus(self, role_id: int) -> None:
+        for user in telegram_users.list_all():
+            if user["is_active"] and user["role_id"] == role_id:
+                await self.refresh_user_menu(user["telegram_id"])
+
+    async def notify_maintenance(self, enabled: bool) -> None:
+        async with self._lock:
+            applications = list(self._apps.items())
+        if not applications:
+            return
+
+        message = MAINTENANCE_NOTICE if enabled else MAINTENANCE_FINISHED
+        for user in telegram_users.list_all():
+            if not user["is_active"]:
+                continue
+            for bot_id, application in applications:
+                try:
+                    await application.bot.send_message(chat_id=user["telegram_id"], text=message)
+                    break
+                except TelegramError as exc:
+                    logger.info("[TELEGRAM] notifikasi maintenance bot %s tidak terkirim (%s)", bot_id, type(exc).__name__)
 
     def running_ids(self) -> list[int]:
         return [bot_id for bot_id, state in self._status.items() if state == "running"]
@@ -175,14 +225,30 @@ class BotManager:
 
 
 def _principal_handler():
-    """Resolve the caller's identity before any command handler runs."""
-    from telegram.ext import MessageHandler, filters
+    """Resolve the caller and enforce maintenance before dispatching updates."""
 
     async def attach(update, context):
         user = update.effective_user
-        context.user_data["principal"] = guards.resolve(user.id) if user else None
+        if user is None:
+            return
+        principal = guards.resolve(user.id)
+        context.user_data["principal"] = principal
+        maintenance = maintenance_service.active()
+        if maintenance is None:
+            return
+        if principal is not None and principal.role_slug == "superadmin" and not maintenance_service.is_restoring(maintenance):
+            return
 
-    return MessageHandler(filters.ALL, attach)
+        try:
+            if update.callback_query is not None:
+                await update.callback_query.answer(MAINTENANCE_NOTICE, show_alert=True)
+            elif update.effective_message is not None:
+                await update.effective_message.reply_text(MAINTENANCE_NOTICE)
+        except TelegramError as exc:
+            logger.info("[TELEGRAM] balasan maintenance tidak terkirim (%s)", type(exc).__name__)
+        raise ApplicationHandlerStop
+
+    return TypeHandler(Update, attach)
 
 
 manager = BotManager()

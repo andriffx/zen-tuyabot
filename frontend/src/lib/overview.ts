@@ -51,11 +51,11 @@ export const overview = {
 		if (health.status !== 'ok') {
 			alerts.push({
 				level: 'warn',
-				text: health.status === 'down' ? 'Backend melaporkan status down' : 'Status sistem degraded'
+				text: health.status === 'down' ? 'Backend reports that the system is down' : 'System health is degraded'
 			});
 		}
 		if (!stream.sseConnected) {
-			alerts.push({ level: 'warn', text: 'Realtime terputus' });
+			alerts.push({ level: 'warn', text: 'Live updates disconnected' });
 		}
 		for (const device of devices) {
 			if (device.last_error) {

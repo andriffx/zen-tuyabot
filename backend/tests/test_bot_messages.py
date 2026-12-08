@@ -26,7 +26,7 @@ def test_every_seed_key_is_listed_with_its_placeholders(ready_db):
     rows = {row["key"]: row for row in bot_messages.all_messages()}
     assert len(rows) == len(bot_messages.SEED)
     assert "action" in rows["deny.role"]["placeholders"]
-    assert rows["account.info"]["placeholders"] == ["role", "uid"]
+    assert rows["account.info"]["placeholders"] == ["name", "role", "uid"]
 
 
 def test_a_stored_blank_row_still_falls_back(ready_db):

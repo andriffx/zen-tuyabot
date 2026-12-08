@@ -39,7 +39,7 @@ async function signIn() {
 		await page.fill('#confirm', PASS);
 		await page.click('button[type=submit]');
 		await page.waitForTimeout(2000);
-		await page.click('text=Lewati, buka dashboard');
+		await page.click('text=Skip to dashboard');
 	} else if (new URL(page.url()).pathname === '/login') {
 		await page.fill('#username', USER);
 		await page.fill('#password', PASS);
@@ -56,11 +56,11 @@ await page.waitForTimeout(1500);
 let text = await page.locator('body').innerText();
 check('backup: page loads', text.includes('Backup'));
 check('backup: restore affordance shown for superadmin', text.includes('Restore'));
-check('backup: download warning explained', /rahasia/i.test(text));
+check('backup: download warning explained', /sensitive data/i.test(text));
 await snap(page, `50-backup-empty`);
 
 // Create a backup through the UI.
-const createButton = page.locator('button:has-text("Buat backup")').first();
+const createButton = page.locator('button:has-text("Create backup")').first();
 await createButton.click();
 await page.waitForTimeout(3000);
 text = await page.locator('body').innerText();
@@ -70,7 +70,7 @@ await snap(page, `51-backup-created`);
 
 // Download the backup file to disk.
 const downloadPromise = page.waitForEvent('download', { timeout: 15000 });
-await page.locator('button:has-text("Unduh")').first().click();
+await page.locator('button:has-text("Download")').first().click();
 const download = await downloadPromise;
 const savedPath = join(downloadDir, download.suggestedFilename());
 await download.saveAs(savedPath);
@@ -114,7 +114,7 @@ await submit.click();
 await page.waitForTimeout(8000);
 
 text = await page.locator('body').innerText();
-const restored = /Restore selesai|restore/i.test(text) && !text.includes('Restore gagal');
+const restored = /Restore completed|restore/i.test(text) && !text.includes('Restore failed');
 // The restore revokes sessions, so the app must land on /login.
 const atLogin = new URL(page.url()).pathname === '/login';
 check('restore: succeeds with a valid file and password', restored || atLogin, page.url());

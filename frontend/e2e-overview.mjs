@@ -30,7 +30,7 @@ async function ensureSession() {
 		await page.fill('#confirm', PASS);
 		await page.click('button[type=submit]');
 		await page.waitForTimeout(2000);
-		await page.click('text=Lewati, buka dashboard');
+		await page.click('text=Skip to dashboard');
 		await page.waitForTimeout(2000);
 	} else if (new URL(page.url()).pathname === '/login') {
 		await page.fill('#username', USER);
@@ -46,15 +46,15 @@ await ensureSession();
 check('on dashboard', new URL(page.url()).pathname === '/');
 const body = (await page.locator('body').innerText()).toLowerCase();
 check('overview heading', body.includes('overview'));
-check('tile: perangkat online', body.includes('perangkat online'));
-check('tile: daya sekarang', body.includes('daya sekarang'));
-check('tile: backup terakhir', body.includes('backup terakhir'));
-check('tile: status sistem', body.includes('status sistem'));
+check('tile: devices online', body.includes('devices online'));
+check('tile: current power', body.includes('current power'));
+check('tile: last backup', body.includes('last backup'));
+check('tile: system status', body.includes('system status'));
 check('device ratio rendered', /\d+\/\d+/.test(body), (body.match(/\d+\/\d+/) ?? [''])[0]);
 check('system status reads ok/degraded', /ok|degraded|down/.test(body));
-check('power chart empty state', body.includes('belum ada data daya'));
-check('activity empty state', body.includes('belum ada aktivitas'));
-check('no partial failure banner', !body.includes('sebagian data gagal dimuat'));
+check('power chart empty state', body.includes('no power data yet'));
+check('activity empty state', body.includes('no activity yet'));
+check('no partial failure banner', !body.includes('some data could not be loaded'));
 check('no leftover placeholder text', !body.includes('akan dibangun pada milestone'));
 await snap(page, `20-overview`);
 
@@ -64,7 +64,7 @@ await page.route('**/api/stream', (route) => route.abort());
 await page.reload({ waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(3000);
 const afterDrop = await page.locator('body').innerText();
-check('realtime outage raises an alert', afterDrop.includes('Realtime terputus'));
+check('realtime outage raises an alert', afterDrop.includes('Live updates disconnected'));
 check('realtime outage does not blank the page', afterDrop.includes('Overview'));
 await snap(page, `21-overview-sse-down`);
 

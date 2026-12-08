@@ -18,7 +18,7 @@
 		columns,
 		limit = 50,
 		deviceId = $bindable<number | null>(null),
-		emptyText = 'Belum ada data.',
+		emptyText = 'No data yet.',
 		renderCell
 	}: {
 		fetcher: LogFetcher<T>;
@@ -49,7 +49,7 @@
 			// A full page may have more; a short page is the end.
 			hasNext = response.items.length === limit;
 		} catch (failure) {
-			error = failure instanceof Error ? failure.message : 'Gagal memuat data';
+			error = failure instanceof Error ? failure.message : 'Could not load data';
 			items = [];
 			hasNext = false;
 		} finally {
@@ -93,17 +93,17 @@
 
 <div class="space-y-3">
 	<div class="flex items-center justify-between">
-		<p class="text-xs text-muted-foreground">{items.length} baris · offset {offset}</p>
+		<p class="text-xs text-muted-foreground">{items.length} rows · offset {offset}</p>
 		<Button variant="outline" size="sm" onclick={load} disabled={loading}>
 			<RefreshCw class="size-4" />
-			Segarkan
+			Refresh
 		</Button>
 	</div>
 
 	{#if error}
 		<div class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
 			{error}
-			<Button variant="link" size="sm" onclick={load}>Coba lagi</Button>
+			<Button variant="link" size="sm" onclick={load}>Try again</Button>
 		</div>
 	{:else if loading && items.length === 0}
 		<Skeleton class="h-48 w-full rounded-xl" />
@@ -138,10 +138,10 @@
 		<div class="flex items-center justify-between">
 			<Button variant="outline" size="sm" onclick={prev} disabled={busy || offset === 0}>
 				<ChevronLeft class="size-4" />
-				Sebelumnya
+				Previous
 			</Button>
 			<Button variant="outline" size="sm" onclick={next} disabled={busy || !hasNext}>
-				Berikutnya
+				Next
 				<ChevronRight class="size-4" />
 			</Button>
 		</div>

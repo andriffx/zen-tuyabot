@@ -59,13 +59,13 @@
 				}
 			);
 			candidates = found;
-			if (found.length === 0) error = 'Tidak ada perangkat ditemukan di jaringan.';
+			if (found.length === 0) error = 'No devices were found on the network.';
 		} catch (failure) {
 			if ((failure as Error)?.name === 'AbortError') return;
 			error =
 				failure instanceof ApiError
 					? failure.detail
-					: (failure as Error)?.message ?? 'Scan gagal';
+					: (failure as Error)?.message ?? 'Scan failed';
 		} finally {
 			running = false;
 		}
@@ -75,15 +75,15 @@
 <Dialog bind:open>
 	<DialogContent class="sm:max-w-2xl">
 		<DialogHeader>
-			<DialogTitle>Scan LAN</DialogTitle>
+			<DialogTitle>LAN scan</DialogTitle>
 			<DialogDescription>
-				Mencari perangkat Tuya di jaringan lokal. Local key tetap harus diisi manual.
+				Find Tuya devices on the local network. Enter each local key manually.
 			</DialogDescription>
 		</DialogHeader>
 
 		<div class="space-y-3">
 			<Button onclick={start} disabled={running}>
-				{running ? 'Memindai…' : candidates.length ? 'Scan ulang' : 'Mulai scan'}
+				{running ? 'Scanning…' : candidates.length ? 'Scan again' : 'Start scan'}
 			</Button>
 
 			{#if error}
@@ -97,7 +97,7 @@
 							<tr>
 								<th class="p-2">IP</th>
 								<th class="p-2">Tuya ID</th>
-								<th class="p-2">Versi</th>
+								<th class="p-2">Version</th>
 								<th class="p-2"></th>
 							</tr>
 						</thead>

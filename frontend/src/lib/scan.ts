@@ -8,7 +8,7 @@ export type ScanOptions = {
 };
 
 function abortError(): Error {
-	const error = new Error('Scan dibatalkan');
+	const error = new Error('Scan canceled');
 	error.name = 'AbortError';
 	return error;
 }
@@ -54,9 +54,9 @@ export const scan = {
 			onUpdate?.(job);
 
 			if (job.status === 'done') return job.candidates;
-			if (job.status === 'error') throw new Error(job.error ?? 'Scan gagal');
+			if (job.status === 'error') throw new Error(job.error ?? 'Scan failed');
 
-			if (Date.now() >= deadline) throw new Error('Scan melewati batas waktu');
+			if (Date.now() >= deadline) throw new Error('Scan timed out');
 			await wait(intervalMs, signal);
 		}
 	}

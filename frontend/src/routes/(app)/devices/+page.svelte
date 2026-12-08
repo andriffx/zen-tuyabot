@@ -47,7 +47,7 @@
 			}
 		} catch (error) {
 			loadError =
-				error instanceof ApiError ? error.detail : 'Gagal memuat perangkat. Coba lagi.';
+				error instanceof ApiError ? error.detail : 'Could not load devices. Try again.';
 		} finally {
 			loading = false;
 		}
@@ -76,20 +76,20 @@
 		try {
 			const result = on ? await devicesApi.on(device.id) : await devicesApi.off(device.id);
 			if (result.success) {
-				toast.success(`${device.label}: ${on ? 'dinyalakan' : 'dimatikan'}`);
+				toast.success(`${device.label}: ${on ? 'turned on' : 'turned off'}`);
 			} else {
-				toast.error(result.message || 'Perangkat tidak merespons');
+				toast.error(result.message || 'Device is not responding');
 			}
 			await load();
 		} catch (error) {
-			toast.error(error instanceof ApiError ? error.detail : 'Kontrol gagal');
+			toast.error(error instanceof ApiError ? error.detail : 'Device control failed');
 		} finally {
 			busyId = null;
 		}
 	}
 
 	function requestToggle(device: DeviceView, on: boolean) {
-		if (devices.requiresConfirm(device)) {
+		if (devices.requiresConfirm(device, auth.me?.role?.id)) {
 			pendingAction = { device, on };
 			confirmOpen = true;
 			return;
@@ -105,24 +105,24 @@
 		<div>
 			<h1 class="text-xl font-semibold">Devices</h1>
 			<p class="text-sm text-muted-foreground">
-				{views.length} perangkat · {views.filter((view) => devices.onlineOf(view)).length} online
+				{views.length} devices · {views.filter((view) => devices.onlineOf(view)).length} online
 			</p>
 		</div>
 		<div class="flex gap-2">
 			<Button variant="outline" onclick={load}>
 				<RefreshCw class="size-4" />
-				Segarkan
+				Refresh
 			</Button>
 			{#if canScan}
 				<Button variant="outline" onclick={() => (scanOpen = true)}>
 					<Radar class="size-4" />
-					Scan LAN
+					LAN scan
 				</Button>
 			{/if}
 			{#if canManage}
 				<Button onclick={openCreate}>
 					<Plus class="size-4" />
-					Tambah device
+					Add device
 				</Button>
 			{/if}
 		</div>
@@ -131,7 +131,7 @@
 	{#if loadError}
 		<div class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
 			{loadError}
-			<Button variant="link" size="sm" onclick={load}>Coba lagi</Button>
+			<Button variant="link" size="sm" onclick={load}>Try again</Button>
 		</div>
 	{:else if loading}
 		<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -141,27 +141,21 @@
 		</div>
 	{:else if views.length === 0}
 		<div class="rounded-lg border border-dashed p-10 text-center">
-			<p class="text-sm text-muted-foreground">Belum ada perangkat terdaftar.</p>
+			<p class="text-sm text-muted-foreground">No devices have been added.</p>
 			{#if canManage}
-				<Button class="mt-3" onclick={openCreate}>Tambah device pertama</Button>
+				<Button class="mt-3" onclick={openCreate}>Add your first device</Button>
 			{/if}
 		</div>
 	{:else}
 		<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
 			{#each views as device (device.id)}
-				<div class="space-y-2">
-					<DeviceCard
-						{device}
-						{canControl}
-						busy={busyId === device.id}
-						onToggle={requestToggle}
-					/>
-					{#if canManage}
-						<Button variant="ghost" size="sm" class="w-full" onclick={() => openEdit(device)}>
-							Ubah pengaturan
-						</Button>
-					{/if}
-				</div>
+				<DeviceCard
+					{device}
+					{canControl}
+					busy={busyId === device.id}
+					onToggle={requestToggle}
+					onEdit={canManage ? openEdit : undefined}
+				/>
 			{/each}
 		</div>
 	{/if}

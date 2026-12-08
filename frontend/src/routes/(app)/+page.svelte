@@ -54,19 +54,19 @@
 
 		const failures: string[] = [];
 		if (statsResult.status === 'fulfilled') stats = statsResult.value;
-		else failures.push('statistik');
+		else failures.push('statistics');
 
 		if (healthResult.status === 'fulfilled') health = healthResult.value;
-		else failures.push('kesehatan');
+		else failures.push('system health');
 
 		if (devicesResult.status === 'fulfilled') devices = devicesResult.value.devices;
-		else failures.push('perangkat');
+		else failures.push('devices');
 
 		if (activityResult.status === 'fulfilled') activities = activityResult.value.items;
-		else failures.push('aktivitas');
+		else failures.push('activity');
 
 		if (powerResult.status === 'fulfilled') powerRows = powerResult.value.items;
-		else failures.push('log daya');
+		else failures.push('power logs');
 
 		const offline = [statsResult, healthResult, devicesResult, activityResult, powerResult].some(
 			(result) => result.status === 'rejected' && result.reason instanceof ApiError && result.reason.isOffline
@@ -85,21 +85,21 @@
 		<div>
 			<h1 class="text-xl font-semibold">Overview</h1>
 			<p class="text-sm text-muted-foreground">
-				Ringkasan perangkat, konsumsi daya, dan aktivitas terakhir.
+				Device status, power consumption, and recent activity.
 			</p>
 		</div>
 		<Button variant="outline" onclick={load} disabled={loading}>
 			<RotateCw class="size-4" />
-			Segarkan
+			Refresh
 		</Button>
 	</div>
 
 	{#if partialErrors.length}
 		<Alert variant="destructive">
-			<AlertTitle>Sebagian data gagal dimuat</AlertTitle>
+			<AlertTitle>Some data could not be loaded</AlertTitle>
 			<AlertDescription>
-				Bagian berikut tidak dapat dimuat: {partialErrors.join(', ')}.
-				<Button variant="link" size="sm" class="px-0" onclick={load}>Coba lagi</Button>
+				Could not load {partialErrors.join(', ')}.
+				<Button variant="link" size="sm" class="px-0" onclick={load}>Try again</Button>
 			</AlertDescription>
 		</Alert>
 	{/if}
@@ -116,36 +116,36 @@
 
 	<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
 		<StatTile
-			label="Perangkat online"
+			label="Devices online"
 			value={model ? `${model.tiles.devicesOnline}/${model.tiles.devicesTotal}` : '--'}
 			hint={model && model.tiles.devicesTotal - model.tiles.devicesOnline > 0
 				? `${model.tiles.devicesTotal - model.tiles.devicesOnline} offline`
-				: 'semua online'}
+				: 'all online'}
 			{loading}
 		/>
 		<StatTile
-			label="Daya sekarang"
+			label="Current power"
 			value={format.watts(model?.tiles.powerNow)}
-			hint="dari perangkat yang melaporkan"
+			hint="From devices reporting data"
 			{loading}
 		/>
 		<StatTile
-			label="Backup terakhir"
-			value={model?.tiles.lastBackup ?? 'belum ada'}
+			label="Last backup"
+			value={model?.tiles.lastBackup ?? 'None yet'}
 			hint={stats?.backup.last_at ? format.dateTime(stats.backup.last_at) : ''}
 			{loading}
 		/>
 		<StatTile
-			label="Status sistem"
+			label="System status"
 			value={health?.status ?? '--'}
-			hint={health ? `${health.devices_fresh}/${health.devices_total} data segar` : ''}
+			hint={health ? `${health.devices_fresh}/${health.devices_total} devices reporting recent data` : ''}
 			{loading}
 		/>
 	</div>
 
 	<div class="grid gap-4 lg:grid-cols-3">
 		<Card class="lg:col-span-2">
-			<CardHeader><CardTitle class="text-base">Konsumsi daya</CardTitle></CardHeader>
+			<CardHeader><CardTitle class="text-base">Power consumption</CardTitle></CardHeader>
 			<CardContent>
 				{#if loading}
 					<Skeleton class="h-36 w-full" />
@@ -157,23 +157,23 @@
 
 		<Card>
 			<CardHeader class="flex flex-row items-center justify-between">
-				<CardTitle class="text-base">Aksi cepat</CardTitle>
+				<CardTitle class="text-base">Quick actions</CardTitle>
 			</CardHeader>
 			<CardContent class="flex flex-col gap-2">
 				{#if auth.can('monitoring')}
 					<Button variant="outline" onclick={() => goto('/devices')}>Buka Devices</Button>
 				{/if}
 				{#if auth.can('manage_devices')}
-					<Button variant="outline" onclick={() => goto('/backup')}>Kelola Backup</Button>
+					<Button variant="outline" onclick={() => goto('/backup')}>Manage backups</Button>
 				{/if}
 				{#if auth.can('manage_devices')}
-					<Button variant="outline" onclick={() => goto('/settings')}>Ubah Settings</Button>
+					<Button variant="outline" onclick={() => goto('/settings')}>Open settings</Button>
 				{/if}
 				{#if auth.can('monitoring')}
-					<Button variant="outline" onclick={() => goto('/system')}>Lihat System</Button>
+					<Button variant="outline" onclick={() => goto('/system')}>View system status</Button>
 				{/if}
 				{#if !auth.can('monitoring') && !auth.can('manage_devices') && !auth.can('monitoring')}
-					<p class="text-sm text-muted-foreground">Tidak ada aksi untuk role Anda.</p>
+					<p class="text-sm text-muted-foreground">No actions available for your role.</p>
 				{/if}
 			</CardContent>
 		</Card>

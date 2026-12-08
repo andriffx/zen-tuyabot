@@ -19,6 +19,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from ..access import sessions
+from . import auth_state
 from .auth_state import CSRF_COOKIE, CSRF_HEADER, SESSION_COOKIE
 
 logger = logging.getLogger(__name__)
@@ -40,7 +41,7 @@ MAINTENANCE_BYPASS = {
     "/api/auth/csrf",
     "/api/maintenance/status",
     # The toggle must stay reachable while maintenance is on, otherwise the
-    # operator locks themselves out. The route still requires system.maintenance.
+    # operator locks themselves out. The route still requires Superadmin.
     "/api/maintenance",
 }
 
@@ -87,7 +88,13 @@ class MaintenanceMiddleware(BaseHTTPMiddleware):
         path = request.url.path
         if not path.startswith("/api/") or path in MAINTENANCE_BYPASS:
             return await call_next(request)
-        if maintenance_service.is_on():
+        maintenance = maintenance_service.active()
+        if maintenance is not None:
+            token = request.cookies.get(SESSION_COOKIE)
+            if token and not request.headers.get("x-api-key") and not maintenance_service.is_restoring(maintenance):
+                principal = auth_state.resolve_session(token, request)
+                if principal is not None and principal.actor_kind == "web" and principal.role_slug == "superadmin":
+                    return await call_next(request)
             status_code, payload = maintenance_service.block_response()
             return JSONResponse(payload, status_code=status_code, headers={"Retry-After": "60"})
         return await call_next(request)

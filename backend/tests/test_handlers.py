@@ -88,7 +88,7 @@ def test_unregistered_user_only_gets_public_commands(ready_db):
     import asyncio
 
     asyncio.run(handlers.devices_command(update, context))
-    assert "tidak memiliki izin" in update.effective_message.sent[0].lower()
+    assert "akses terbatas" in update.effective_message.sent[0].lower()
 
 
 def test_registered_operator_can_toggle_device(device, fake_switch):
@@ -205,5 +205,5 @@ def test_start_for_unregistered_user_explains(ready_db):
     # An unregistered user now gets the public welcome (start.public) plus a
     # menu, following the reference, instead of a bare denial.
     text = update.effective_message.sent[-1].lower()
-    assert "publik" in text
     assert "akun saya" in text
+    assert "id telegram" in text and "superadmin" in text

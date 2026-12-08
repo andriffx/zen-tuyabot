@@ -88,14 +88,6 @@ DEFS: tuple[SettingDef, ...] = (
     _s("security.rate_limit_window_seconds", "int", 60, "security", "Jendela rate limit (detik)", minimum=10, maximum=3600),
     # ── maintenance ──
     _s("maintenance.auto_off_minutes", "int", 60, "maintenance", "Auto-off maintenance (menit)", minimum=5, maximum=1440),
-    _s(
-        "maintenance.telegram_behavior",
-        "enum",
-        "stay_silent",
-        "maintenance",
-        "Perilaku bot saat maintenance",
-        choices=("stay_silent", "stop_bots"),
-    ),
     # ── ui ──
     _s("ui.title", "string", "Tuya", "ui", "Judul dashboard", maximum=None),
     _s("ui.theme", "enum", "system", "ui", "Tema", choices=("system", "light", "dark")),

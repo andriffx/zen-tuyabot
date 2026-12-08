@@ -20,6 +20,7 @@ from .devices import registry
 from .devices import service as device_service
 from .infra import asyncdb, state_cache
 from .infra.scheduler import Scheduler
+from .maintenance import service as maintenance_service
 from .settings import service as settings_service
 from .storage import db
 from .storage.repos import logs
@@ -85,6 +86,11 @@ def _session_sweep() -> int:
     return removed
 
 
+async def _finish_expired_maintenance() -> None:
+    if maintenance_service.finish(only_expired=True):
+        await bot_manager_module.manager.notify_maintenance(enabled=False)
+
+
 def build_scheduler() -> Scheduler:
     from .devices import controller as controller_module  # noqa: F401 - ensure import side effects
 
@@ -114,6 +120,7 @@ def build_scheduler() -> Scheduler:
         initial_delay=900,
     )
     scheduler.add_job("session-sweep", 3600, _session_sweep, initial_delay=60)
+    scheduler.add_job("maintenance-expiry", 5, _finish_expired_maintenance)
     return scheduler
 
 
@@ -164,20 +171,20 @@ async def run() -> None:
     )
 
     scheduler = build_scheduler()
-    scheduler.start()
 
     manager = bot_manager_module.manager
     try:
         await manager.start_all()
     except Exception:
         logger.exception("[TELEGRAM] gagal memulai bot; API tetap jalan")
+    scheduler.start()
 
     logger.info("API dashboard: http://%s:%s", settings.api_host, settings.api_port)
     try:
         await server.serve()
     finally:
-        await manager.shutdown()
         await scheduler.stop()
+        await manager.shutdown()
         from .telegram import watchdog as watchdog_module
 
         watchdog_module.watchdog.cancel_all()

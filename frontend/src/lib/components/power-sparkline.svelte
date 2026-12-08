@@ -42,7 +42,7 @@
 		class="flex items-center justify-center rounded-md border border-dashed text-sm text-muted-foreground"
 		style="height: {height}px"
 	>
-		Belum ada data daya
+		No power data yet
 	</div>
 {:else}
 	<figure class="space-y-1">
@@ -50,9 +50,9 @@
 			viewBox="0 0 {width} {height}"
 			class="w-full text-primary"
 			role="img"
-			aria-label="Grafik konsumsi daya"
+			aria-label="Power consumption chart"
 		>
-			<title>Konsumsi daya, puncak {format.watts(max)}</title>
+			<title>Power consumption, peak {format.watts(max)}</title>
 			<path d={area} class="fill-primary/15" />
 			<path d={path} class="fill-none stroke-current" stroke-width="2" stroke-linejoin="round" />
 			{#if peakPoint}
@@ -61,7 +61,7 @@
 		</svg>
 		<figcaption class="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
 			<span>{format.dateTime(first)}</span>
-			<span>Puncak {format.watts(max)}</span>
+			<span>Peak {format.watts(max)}</span>
 			<span>{format.dateTime(last)}</span>
 		</figcaption>
 	</figure>

@@ -54,7 +54,7 @@ describe('overview.build', () => {
 		const model = overview.build(
 			input({ stream: { devices: {}, sseConnected: false } })
 		);
-		expect(model.alerts).toContainEqual({ level: 'warn', text: 'Realtime terputus' });
+		expect(model.alerts).toContainEqual({ level: 'warn', text: 'Live updates disconnected' });
 	});
 
 	it('surfaces the last device error', () => {

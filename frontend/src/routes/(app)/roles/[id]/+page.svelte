@@ -69,9 +69,9 @@
 			savedAccess = JSON.stringify(access);
 			selected = role ? [...role.permissions] : [];
 			saved = [...selected];
-			if (!role) error = 'Role tidak ditemukan.';
+			if (!role) error = 'Role not found.';
 		} catch (failure) {
-			error = failure instanceof ApiError ? failure.detail : 'Gagal memuat role.';
+			error = failure instanceof ApiError ? failure.detail : 'Could not load roles.';
 		} finally {
 			loading = false;
 		}
@@ -91,9 +91,9 @@
 				.map((device) => ({ device_id: device.id, ...access[device.id] }));
 			await rolesApi.setDevices(role.id, entries);
 			savedAccess = JSON.stringify(access);
-			toast.success('Akses perangkat disimpan');
+			toast.success('Device access saved');
 		} catch (failure) {
-			toast.error(failure instanceof ApiError ? failure.detail : 'Gagal menyimpan akses');
+			toast.error(failure instanceof ApiError ? failure.detail : 'Could not save device access');
 		} finally {
 			savingDevices = false;
 		}
@@ -106,10 +106,10 @@
 			const updated = await rolesApi.update(role.id, { permissions: selected });
 			role = updated;
 			saved = [...selected];
-			toast.success('Izin disimpan. Sesi pengguna role ini dicabut dan harus login ulang.');
+			toast.success('Permissions saved. Users with this role must sign in again.');
 			await auth.refresh();
 		} catch (failure) {
-			toast.error(failure instanceof ApiError ? failure.detail : 'Gagal menyimpan izin');
+			toast.error(failure instanceof ApiError ? failure.detail : 'Could not save permissions');
 		} finally {
 			saving = false;
 		}
@@ -121,7 +121,7 @@
 <div class="space-y-4">
 	<Button variant="ghost" size="sm" href="/roles">
 		<ArrowLeft class="size-4" />
-		Kembali
+		Back
 	</Button>
 
 	{#if loading}
@@ -135,14 +135,14 @@
 			<div>
 				<h1 class="flex items-center gap-2 text-xl font-semibold">
 					{role.name}
-					{#if role.is_protected}<Badge variant="outline">terlindungi</Badge>{/if}
+					{#if role.is_protected}<Badge variant="outline">Protected</Badge>{/if}
 				</h1>
 				<p class="font-mono text-xs text-muted-foreground">{role.slug}</p>
 			</div>
 			{#if canManage}
 				<Button onclick={save} disabled={!changed || saving}>
 					<Save class="size-4" />
-					{saving ? 'Menyimpan…' : 'Simpan izin'}
+					{saving ? 'Saving…' : 'Save permissions'}
 				</Button>
 			{/if}
 		</div>
@@ -150,8 +150,7 @@
 		{#if canManage}
 			<Card class="border-amber-500/40 bg-amber-50 dark:bg-amber-950/20">
 				<CardContent class="pt-4 text-sm">
-					Menyimpan izin mencabut sesi semua pengguna dengan role ini dan menonaktifkan API key
-					yang memakainya. Mereka harus login ulang.
+					Saving permissions ends active sessions and disables API keys for this role. Users must sign in again.
 				</CardContent>
 			</Card>
 		{/if}
@@ -176,25 +175,25 @@
 
 		<Card>
 			<CardHeader class="flex flex-row items-center justify-between gap-2">
-				<CardTitle class="text-base">Akses perangkat</CardTitle>
+				<CardTitle class="text-base">Device access</CardTitle>
 				{#if canManage}
 					<Button size="sm" onclick={saveDevices} disabled={!accessChanged || savingDevices}>
 						<Save class="size-4" />
-						{savingDevices ? 'Menyimpan…' : 'Simpan akses'}
+						{savingDevices ? 'Saving…' : 'Save access'}
 					</Button>
 				{/if}
 			</CardHeader>
 			<CardContent>
 				{#if devices.length === 0}
-					<p class="text-sm text-muted-foreground">Belum ada perangkat.</p>
+					<p class="text-sm text-muted-foreground">No devices available.</p>
 				{:else}
 					<table class="w-full text-sm">
 						<thead>
 							<tr class="border-b text-left text-xs text-muted-foreground">
-								<th class="pb-2">Perangkat</th>
-								<th class="pb-2 text-center">Lihat</th>
-								<th class="pb-2 text-center">Nyalakan</th>
-								<th class="pb-2 text-center">Matikan</th>
+								<th class="pb-2">Device</th>
+								<th class="pb-2 text-center">View</th>
+								<th class="pb-2 text-center">Turn on</th>
+								<th class="pb-2 text-center">Turn off</th>
 							</tr>
 						</thead>
 						<tbody>
@@ -222,15 +221,14 @@
 						</tbody>
 					</table>
 					<p class="mt-2 text-xs text-muted-foreground">
-						Tanpa centang, perangkat tidak muncul untuk role ini. Nyalakan dan Matikan bisa
-						dipisah: role boleh menyalakan tanpa boleh mematikan.
+						View makes the device visible to this role. Turn on and Turn off can be granted separately.
 					</p>
 				{/if}
 			</CardContent>
 		</Card>
 
 		<p class="text-xs text-muted-foreground">
-			{selected.length} permission dipilih · {role.user_count} pemakai
+			{selected.length} permissions selected · {role.user_count} users
 		</p>
 	{/if}
 </div>

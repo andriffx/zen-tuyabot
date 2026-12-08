@@ -42,7 +42,7 @@ export class ApiError extends Error {
 
 	/** The backend could not be reached at all. */
 	static offline(): ApiError {
-		return new ApiError(0, 'Tidak dapat terhubung ke backend', [], { isOffline: true });
+		return new ApiError(0, 'Could not connect to the backend', [], { isOffline: true });
 	}
 
 	fieldError(key: string): string | undefined {
@@ -70,7 +70,7 @@ export async function toApiError(response: Response): Promise<ApiError> {
 	const status = response.status;
 
 	// A proxy error page (HTML) must not become the message shown to the user.
-	const statusText = response.statusText || 'Terjadi kesalahan';
+	const statusText = response.statusText || 'Something went wrong';
 
 	let detail = statusText;
 	let fieldErrors: FieldError[] = [];

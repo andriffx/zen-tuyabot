@@ -53,7 +53,7 @@ class AuthStore {
 				return 'offline';
 			}
 
-			this.error = 'Terjadi kesalahan tak terduga';
+			this.error = 'An unexpected error occurred';
 			return 'offline';
 		} finally {
 			this.loading = false;

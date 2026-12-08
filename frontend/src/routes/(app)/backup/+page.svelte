@@ -37,7 +37,7 @@
 		try {
 			backups = (await backupApi.list()).backups;
 		} catch (failure) {
-			error = failure instanceof ApiError ? failure.detail : 'Gagal memuat daftar backup.';
+			error = failure instanceof ApiError ? failure.detail : 'Could not load backups.';
 		} finally {
 			loading = false;
 		}
@@ -47,10 +47,10 @@
 		creating = true;
 		try {
 			const result = await backupApi.create();
-			toast.success(`Backup dibuat: ${result.filename}`);
+			toast.success(`Backup created: ${result.filename}`);
 			await load();
 		} catch (failure) {
-			toast.error(failure instanceof ApiError ? failure.detail : 'Gagal membuat backup');
+			toast.error(failure instanceof ApiError ? failure.detail : 'Could not create a backup');
 		} finally {
 			creating = false;
 		}
@@ -61,16 +61,16 @@
 		try {
 			await backupApi.download(run.id, run.filename);
 		} catch (failure) {
-			toast.error(failure instanceof ApiError ? failure.detail : 'Gagal mengunduh backup');
+			toast.error(failure instanceof ApiError ? failure.detail : 'Could not download the backup');
 		} finally {
 			busyId = null;
 		}
 	}
 
 	const kindLabel: Record<BackupRun['kind'], string> = {
-		auto: 'otomatis',
+		auto: 'automatic',
 		manual: 'manual',
-		pre_restore: 'sebelum restore'
+		pre_restore: 'pre-restore'
 	};
 
 	onMount(load);
@@ -81,15 +81,15 @@
 		<div>
 			<h1 class="text-xl font-semibold">Backup</h1>
 			<p class="text-sm text-muted-foreground">
-				Salinan konsisten database. Unduhan berisi seluruh data termasuk rahasia.
+				Backups contain the entire database, including sensitive data.
 			</p>
 		</div>
 		<div class="flex gap-2">
-			<Button variant="outline" onclick={load}><RefreshCw class="size-4" />Segarkan</Button>
+			<Button variant="outline" onclick={load}><RefreshCw class="size-4" />Refresh</Button>
 			{#if canCreate}
 				<Button onclick={create} disabled={creating}>
 					<DatabaseBackup class="size-4" />
-					{creating ? 'Membuat…' : 'Buat backup'}
+					{creating ? 'Creating…' : 'Create backup'}
 				</Button>
 			{/if}
 		</div>
@@ -97,11 +97,10 @@
 
 	{#if canRestore}
 		<Alert>
-			<AlertTitle>Restore tersedia</AlertTitle>
+			<AlertTitle>Restore available</AlertTitle>
 			<AlertDescription class="flex flex-wrap items-center justify-between gap-2">
 				<span>
-					Mengganti seluruh database dengan isi backup. Sistem masuk maintenance dan semua sesi
-					dicabut.
+					Restoring a backup replaces the database, enables maintenance mode, and ends all sessions.
 				</span>
 				<Button variant="destructive" size="sm" onclick={() => (restoreOpen = true)}>
 					Restore…
@@ -112,14 +111,14 @@
 
 	{#if error}
 		<Alert variant="destructive">
-			<AlertTitle>Gagal memuat</AlertTitle>
+			<AlertTitle>Could not load</AlertTitle>
 			<AlertDescription>{error}</AlertDescription>
 		</Alert>
 	{:else if loading}
 		<Skeleton class="h-48 w-full rounded-xl" />
 	{:else if backups.length === 0}
 		<div class="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
-			Belum ada backup. Backup otomatis berjalan sesuai interval di Settings.
+			No backups yet. Scheduled backups run at the interval set in Settings.
 		</div>
 	{:else}
 		<div class="overflow-x-auto rounded-md border">
@@ -127,10 +126,10 @@
 				<TableHeader>
 					<TableRow>
 						<TableHead>File</TableHead>
-						<TableHead>Jenis</TableHead>
-						<TableHead class="text-right">Ukuran</TableHead>
-						<TableHead>Dibuat</TableHead>
-						<TableHead class="text-right">Aksi</TableHead>
+						<TableHead>Type</TableHead>
+						<TableHead class="text-right">Size</TableHead>
+						<TableHead>Created</TableHead>
+						<TableHead class="text-right">Action</TableHead>
 					</TableRow>
 				</TableHeader>
 				<TableBody>
@@ -153,10 +152,10 @@
 										onclick={() => download(run)}
 									>
 										<Download class="size-4" />
-										Unduh
+										Download
 									</Button>
 								{:else}
-									<span class="text-xs text-muted-foreground">perlu izin restore</span>
+									<span class="text-xs text-muted-foreground">Restore permission required</span>
 								{/if}
 							</TableCell>
 						</TableRow>

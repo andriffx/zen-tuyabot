@@ -35,7 +35,7 @@ async function signIn() {
 		await page.fill('#confirm', PASS);
 		await page.click('button[type=submit]');
 		await page.waitForTimeout(2000);
-		await page.click('text=Lewati, buka dashboard');
+		await page.click('text=Skip to dashboard');
 	} else if (new URL(page.url()).pathname === '/login') {
 		await page.fill('#username', USER);
 		await page.fill('#password', PASS);
@@ -63,21 +63,21 @@ await page.reload({ waitUntil: 'networkidle' });
 await page.waitForTimeout(1500);
 check(
 	'no maintenance left over from a previous run',
-	!(await page.locator('body').innerText()).includes('Sistem dalam maintenance')
+	!(await page.locator('body').innerText()).includes('Maintenance mode')
 );
 
 // ── Log pages ──────────────────────────────────────────────────────────────
 for (const [path, heading, emptyText] of [
-	['/logs/power', 'Log Daya', 'Belum ada log daya'],
-	['/logs/activities', 'Log Aktivitas', 'Belum ada aktivitas'],
-	['/logs/errors', 'Log Error', 'Tidak ada error']
+	['/logs/power', 'Power Logs', 'No power logs yet'],
+	['/logs/activities', 'Activity Logs', 'No device control activity yet'],
+	['/logs/errors', 'Error Logs', 'No errors recorded']
 ]) {
 	await page.goto(base + path, { waitUntil: 'networkidle' });
 	await page.waitForTimeout(1500);
 	const text = await page.locator('body').innerText();
 	check(`${path}: heading`, text.includes(heading));
-	check(`${path}: renders rows or an empty state`, text.includes(emptyText) || text.includes('baris'));
-	check(`${path}: pagination controls present`, text.includes('Berikutnya') || text.includes(emptyText));
+	check(`${path}: renders rows or an empty state`, text.includes(emptyText) || text.includes('rows'));
+	check(`${path}: pagination controls present`, text.includes('Next') || text.includes(emptyText));
 	await snap(page, `40-${path.split('/').pop()}`);
 }
 
@@ -100,25 +100,25 @@ await page.goto(base + '/system', { waitUntil: 'networkidle' });
 await page.waitForTimeout(2000);
 let text = await page.locator('body').innerText();
 check('system: health card shows a status', /ok|degraded|down/i.test(text));
-check('system: database section present', text.toLowerCase().includes('statistik database'));
-check('system: schema version shown', text.includes('Versi skema'));
+check('system: database section present', text.includes('Database statistics'));
+check('system: schema version shown', text.includes('Schema version'));
 check('system: maintenance toggle present', text.toLowerCase().includes('maintenance'));
 check('system: audit section present', text.toLowerCase().includes('audit log'));
 await snap(page, `41-system`);
 
 // Audit table loads at least the setup/login entries.
-check('system: audit has entries or empty state', /access\.denied|auth\.login|setup\.complete|Tidak ada entri audit/.test(text));
+check('system: audit has entries or empty state', /access\.denied|auth\.login|setup\.complete|No audit entries/.test(text));
 
 // Open a details drawer if there is one.
-const detailButton = page.locator('button:has-text("Detail")').first();
+const detailButton = page.locator('button:has-text("Details")').first();
 if ((await detailButton.count()) > 0) {
 	await detailButton.click();
 	await page.waitForTimeout(600);
 	text = await page.locator('body').innerText();
-	check('system: audit drawer opens', text.includes('Detail audit'));
+	check('system: audit drawer opens', text.includes('Audit details'));
 	await page.keyboard.press('Escape');
 	await page.waitForTimeout(400);
-	check('system: Escape closes the drawer', !(await page.locator('body').innerText()).includes('Detail audit'));
+	check('system: Escape closes the drawer', !(await page.locator('body').innerText()).includes('Audit details'));
 	await snap(page, `42-audit`);
 } else {
 	check('system: audit drawer (skipped, no rows)', true);
@@ -158,26 +158,15 @@ if ((await maintSwitch.count()) > 0) {
 	text = await page.locator('body').innerText();
 	check(
 		'system: maintenance turns on',
-		text.includes('Maintenance aktif'),
-		text.toLowerCase().includes('maintenance aktif') ? '' : 'alert not shown'
+		text.includes('Maintenance is active')
 	);
 
-	// Non-auth pages must be blocked, and the app must show the maintenance screen.
+	// Superadmin can still use the dashboard during scheduled maintenance.
 	await page.goto(base + '/devices', { waitUntil: 'networkidle' });
 	await page.waitForTimeout(1500);
-	const blocked = await page.locator('body').innerText();
-	check(
-		'system: maintenance replaces other pages with the maintenance screen',
-		blocked.includes('Sistem dalam maintenance'),
-		blocked.slice(0, 60).replace(/\s+/g, ' ')
-	);
-	check(
-		'system: maintenance hides the page content',
-		!blocked.includes('Tambah device')
-	);
+	check('system: Superadmin can manage devices during maintenance', await page.getByRole('button', { name: 'Add device', exact: true }).isVisible());
 
-	// Turn it off the same way an operator would: through the System page.
-	// The maintenance screen keeps /system reachable for exactly this reason.
+	// Turn it off through the System page.
 	await page.goto(base + '/system', { waitUntil: 'domcontentloaded' });
 	await page.waitForTimeout(2500);
 	const offSwitch = page.getByRole('switch').first();

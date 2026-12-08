@@ -175,6 +175,87 @@ def test_update_device_does_not_audit_local_key(client, login_as, device):
     assert "kunci-baru" not in str(rows[0]["details"])
 
 
+@pytest.mark.parametrize("responds", [True, False])
+def test_connection_test_after_update_refreshes_live_status(client, login_as, device, monkeypatch, responds):
+    from tuyabot.web.routes.stream import build_snapshot
+
+    principal = login_as("superadmin")
+    addresses = []
+
+    def probe(current):
+        addresses.append(current["ip"])
+        if not responds:
+            return {"success": False, "message": "Perangkat tidak merespons"}
+        return {"success": True, "switch_on": True, "raw": {"1": True}}
+
+    monkeypatch.setattr(controller_module.controller, "status", probe)
+    url = f"/api/devices/{device}"
+    assert client.patch(url, json={"ip": "192.0.2.20"}).status_code == 200
+    assert client.post(f"{url}/test").json()["success"] is responds
+
+    live = build_snapshot(principal)["devices"][0]
+    assert live["online"] is responds
+    assert live["switch_on"] is (True if responds else None)
+    assert live["age_seconds"] is not None
+    assert client.get(f"{url}/status").json()["online"] is responds
+    assert addresses == ["192.0.2.20"]
+
+
+def test_watchdog_roles_are_persisted_and_validated(client, login_as, device):
+    login_as("superadmin")
+    operator = roles.get_by_slug("operator")["id"]
+    url = f"/api/devices/{device}"
+    assert client.get("/api/devices").json()["devices"][0]["watchdog_role_ids"] is None
+    edited = client.patch(url, json={"watchdog_role_ids": [operator]})
+    assert edited.status_code == 200
+    assert edited.json()["watchdog_role_ids"] == [operator]
+
+    for invalid in ([True], [999999], "operator"):
+        rejected = client.patch(url, json={"label": "Tidak tersimpan", "watchdog_role_ids": invalid})
+        assert rejected.status_code == 422
+        assert rejected.json()["detail"]["errors"][0]["key"] == "watchdog_role_ids"
+    saved = client.patch(url, json={"telegram_icon": "💧"}).json()
+    assert saved["label"] == "Pompa Air"
+    assert saved["watchdog_role_ids"] == [operator]
+
+    created = client.post("/api/devices", json={
+        "name": "lampu", "tuya_id": "lampu2", "features": {"watchdog": True}, "watchdog_role_ids": [],
+    })
+    assert created.status_code == 200
+    assert created.json()["watchdog_role_ids"] == []
+
+
+def test_only_selected_role_arms_watchdog_after_switch_on(client, login_as, device, fake_tuya, monkeypatch):
+    from tuyabot.storage.repos import role_devices
+    from tuyabot.telegram import watchdog as watchdog_module
+
+    operator = roles.get_by_slug("operator")["id"]
+    role_devices.set_for_role(
+        operator, [{"device_id": device, "can_view": True, "can_on": True, "can_off": True}],
+    )
+    armed = []
+    monkeypatch.setattr(watchdog_module.watchdog, "arm", lambda target, **_: armed.append(target["id"]))
+    url = f"/api/devices/{device}"
+    login_as("superadmin")
+    configured = client.patch(url, json={"features": {"watchdog": True}, "watchdog_role_ids": [operator]})
+    assert configured.status_code == 200
+    assert client.post(f"{url}/on").json()["success"] is True
+    assert armed == []
+
+    login_as("operator")
+    assert client.post(f"{url}/on").json()["success"] is True
+    assert armed == [device]
+
+
+def test_device_manager_without_user_management_cannot_change_watchdog_roles(client, login_as, device):
+    role_id = roles.create("device-manager", "Device manager", None, ["manage_devices"])
+    login_as("device-manager")
+    url = f"/api/devices/{device}"
+    assert client.patch(url, json={"label": "Pompa baru"}).status_code == 200
+    assert client.patch(url, json={"watchdog_role_ids": [role_id]}).status_code == 403
+    assert devices_repo.get(device)["watchdog_role_ids"] is None
+
+
 def test_delete_device(client, login_as, device):
     login_as("superadmin")
     assert client.delete(f"/api/devices/{device}").status_code == 200

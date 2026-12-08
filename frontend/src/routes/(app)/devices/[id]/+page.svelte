@@ -42,9 +42,9 @@
 			const [list, current] = await Promise.all([devicesApi.list(), devicesApi.status(deviceId)]);
 			device = list.devices.find((entry) => entry.id === deviceId) ?? null;
 			status = current;
-			if (!device) error = 'Perangkat tidak ditemukan.';
+			if (!device) error = 'Device not found.';
 		} catch (failure) {
-			error = failure instanceof ApiError ? failure.detail : 'Gagal memuat perangkat.';
+			error = failure instanceof ApiError ? failure.detail : 'Could not load the device.';
 		} finally {
 			loading = false;
 		}
@@ -54,10 +54,10 @@
 		testing = true;
 		try {
 			test = await devicesApi.test(deviceId);
-			if (test.success) toast.success('Perangkat merespons');
-			else toast.error(test.message ?? 'Perangkat tidak merespons');
+			if (test.success) toast.success('Device responded');
+			else toast.error(test.message ?? 'Device is not responding');
 		} catch (failure) {
-			toast.error(failure instanceof ApiError ? failure.detail : 'Test gagal');
+			toast.error(failure instanceof ApiError ? failure.detail : 'Connection test failed');
 		} finally {
 			testing = false;
 		}
@@ -68,7 +68,7 @@
 		try {
 			diagnosis = await devicesApi.diagnose(deviceId);
 		} catch (failure) {
-			toast.error(failure instanceof ApiError ? failure.detail : 'Diagnosa gagal');
+			toast.error(failure instanceof ApiError ? failure.detail : 'Diagnostics failed');
 		} finally {
 			diagnosing = false;
 		}
@@ -76,13 +76,13 @@
 
 	async function remove() {
 		if (!device) return;
-		if (!confirm(`Hapus perangkat "${device.label}"? Tindakan ini tidak bisa dibatalkan.`)) return;
+		if (!confirm(`Delete device "${device.label}"? This action cannot be undone.`)) return;
 		try {
 			await devicesApi.remove(device.id);
-			toast.success('Perangkat dihapus');
+			toast.success('Device deleted');
 			await goto('/devices');
 		} catch (failure) {
-			toast.error(failure instanceof ApiError ? failure.detail : 'Gagal menghapus');
+			toast.error(failure instanceof ApiError ? failure.detail : 'Could not delete');
 		}
 	}
 
@@ -92,7 +92,7 @@
 <div class="space-y-4">
 	<Button variant="ghost" size="sm" href="/devices">
 		<ArrowLeft class="size-4" />
-		Kembali
+		Back
 	</Button>
 
 	{#if loading}
@@ -104,24 +104,24 @@
 			<div>
 				<h1 class="text-xl font-semibold">{device.label}</h1>
 				<p class="text-sm text-muted-foreground">
-					{device.name} · {device.type} · {device.ip ?? 'IP belum diisi'} · v{device.version}
+					{device.name} · {device.type} · {device.ip ?? 'No IP address set'} · v{device.version}
 				</p>
 			</div>
 			<div class="flex gap-2">
 				{#if auth.can('manage_devices')}
 					<Button variant="outline" onclick={runTest} disabled={testing}>
 						<FlaskConical class="size-4" />
-						{testing ? 'Menguji…' : 'Test koneksi'}
+						{testing ? 'Testing…' : 'Test connection'}
 					</Button>
 					<Button variant="outline" onclick={runDiagnose} disabled={diagnosing}>
 						<Stethoscope class="size-4" />
-						{diagnosing ? 'Mendiagnosa…' : 'Diagnosa jaringan'}
+						{diagnosing ? 'Running diagnostics…' : 'Network diagnostics'}
 					</Button>
 				{/if}
 				{#if auth.can('manage_devices')}
 					<Button variant="destructive" onclick={remove}>
 						<Trash2 class="size-4" />
-						Hapus
+						Delete
 					</Button>
 				{/if}
 			</div>
@@ -131,29 +131,29 @@
 			{#if diagnosis}
 				<Card class="md:col-span-2">
 					<CardHeader>
-						<CardTitle class="text-base">Diagnosa jaringan</CardTitle>
+						<CardTitle class="text-base">Network diagnostics</CardTitle>
 					</CardHeader>
 					<CardContent class="space-y-3 text-sm">
 						<div class="grid gap-2 sm:grid-cols-2">
 							<div>
-								<p class="text-xs text-muted-foreground">Alamat container</p>
+								<p class="text-xs text-muted-foreground">Container addresses</p>
 								<p class="font-mono text-xs">
-									{diagnosis.container.addresses.join(', ') || 'tidak diketahui'}
+									{diagnosis.container.addresses.join(', ') || 'Unknown'}
 								</p>
 							</div>
 							<div>
-								<p class="text-xs text-muted-foreground">Perangkat</p>
+								<p class="text-xs text-muted-foreground">Device</p>
 								<p class="font-mono text-xs">
-									{diagnosis.device.ip ?? 'IP belum diisi'} · v{diagnosis.device.version} ·
-									key {diagnosis.device.has_local_key ? 'ada' : 'KOSONG'}
+									{diagnosis.device.ip ?? 'No IP address set'} · v{diagnosis.device.version} ·
+									Local key {diagnosis.device.has_local_key ? 'set' : 'missing'}
 								</p>
 							</div>
 						</div>
 
 						{#each diagnosis.checks as check (check.name)}
 							<div class="flex items-start gap-2">
-								<Badge variant={check.ok ? 'default' : 'destructive'}>
-									{check.ok ? 'ok' : 'gagal'}
+								<Badge variant={check.ok ? 'success' : 'destructive'}>
+									{check.ok ? 'OK' : 'Failed'}
 								</Badge>
 								<div>
 									<p class="font-mono text-xs">{check.target}</p>
@@ -175,45 +175,45 @@
 				<CardHeader><CardTitle class="text-base">Status</CardTitle></CardHeader>
 				<CardContent class="space-y-2 text-sm">
 					<div class="flex justify-between">
-						<span class="text-muted-foreground">Koneksi</span>
-						<Badge variant={status?.online ? 'default' : 'destructive'}>
-							{status?.online ? 'online' : 'offline'}
+						<span class="text-muted-foreground">Connection</span>
+						<Badge variant={status?.online ? 'success' : 'destructive'}>
+							{status?.online ? 'Online' : 'Offline'}
 						</Badge>
 					</div>
 					<div class="flex justify-between">
-						<span class="text-muted-foreground">Saklar</span>
-						<span>{stream.devices[device.id]?.switch_on ? 'NYALA' : 'MATI'}</span>
+						<span class="text-muted-foreground">Switch</span>
+						<span>{stream.devices[device.id]?.switch_on ? 'ON' : 'OFF'}</span>
 					</div>
 					<div class="flex justify-between">
-						<span class="text-muted-foreground">Daya</span>
+						<span class="text-muted-foreground">Power</span>
 						<span class="font-mono">{format.watts(stream.devices[device.id]?.power_w)}</span>
 					</div>
 					<div class="flex justify-between">
-						<span class="text-muted-foreground">Tegangan</span>
+						<span class="text-muted-foreground">Voltage</span>
 						<span class="font-mono">{format.volts(stream.devices[device.id]?.voltage_v)}</span>
 					</div>
 					<div class="flex justify-between">
-						<span class="text-muted-foreground">Arus</span>
+						<span class="text-muted-foreground">Current</span>
 						<span class="font-mono">{format.amps(stream.devices[device.id]?.current_a)}</span>
 					</div>
 					{#if status?.message}
 						<p class="text-xs text-destructive">{devices.statusText({ success: false, online: false })}</p>
 					{/if}
 					{#if device.last_error}
-						<p class="text-xs text-destructive">Error terakhir: {device.last_error}</p>
+						<p class="text-xs text-destructive">Last error: {device.last_error}</p>
 					{/if}
 				</CardContent>
 			</Card>
 
 			<Card>
-				<CardHeader><CardTitle class="text-base">Pemetaan DPS</CardTitle></CardHeader>
+				<CardHeader><CardTitle class="text-base">DPS mapping</CardTitle></CardHeader>
 				<CardContent>
 					<Table>
 						<TableHeader>
 							<TableRow>
-								<TableHead>Fungsi</TableHead>
+								<TableHead>Function</TableHead>
 								<TableHead>DP</TableHead>
-								<TableHead>Nilai mentah</TableHead>
+								<TableHead>Raw value</TableHead>
 							</TableRow>
 						</TableHeader>
 						<TableBody>
@@ -229,7 +229,7 @@
 						</TableBody>
 					</Table>
 					{#if Object.keys(device.dps).length === 0}
-						<p class="mt-2 text-xs text-amber-600">Belum ada DP dipetakan.</p>
+						<p class="mt-2 text-xs text-amber-600">No data points mapped.</p>
 					{/if}
 				</CardContent>
 			</Card>
@@ -237,10 +237,10 @@
 
 		{#if test}
 			<Card>
-				<CardHeader><CardTitle class="text-base">Hasil test koneksi</CardTitle></CardHeader>
+				<CardHeader><CardTitle class="text-base">Connection test results</CardTitle></CardHeader>
 				<CardContent class="space-y-2">
 					{#if test.success}
-						<p class="text-sm">Nilai terbaca (setelah dipetakan):</p>
+						<p class="text-sm">Mapped values</p>
 						<pre class="overflow-x-auto rounded bg-muted p-3 text-xs">{JSON.stringify(
 								test.mapped ?? {},
 								null,

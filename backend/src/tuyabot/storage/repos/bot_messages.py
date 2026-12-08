@@ -24,23 +24,18 @@ SEED: dict[str, str] = {
     "btn.turn_off": "🔴 Matikan",
     # ── Pesan sistem ──
     "start.public": (
-        "👋 Halo {name}!\n\n"
-        "\n"
-        "🤖 *Bot Smart Home*\n"
-        "Role Anda: *Publik*\n"
-        "\n"
-        "Pilih menu di bawah untuk mulai. Buka *Akun Saya* untuk melihat ID yang perlu didaftarkan Superadmin."
+        "👋 Halo, {name}! Selamat datang di Zen Tuyabot.\n\n"
+        "Buka Akun Saya untuk melihat ID Telegram yang perlu dikirim ke Superadmin."
     ),
     "start.greeting": (
-        "👋 Halo {name}!\n"
-        "🤖 *Bot Smart Home*\n"
-        "Role Anda: *{role}*\n\n"
-        "Pilih menu di bawah untuk mulai:"
+        "👋 Halo, {name}! Selamat datang di Zen Tuyabot.\n\n"
+        "Peran: {role}\n\n"
+        "Gunakan menu di bawah untuk mulai."
     ),
-    "account.info": "🪪 *Informasi Akun Anda*\n`User ID: {uid}`\nRole: {role}",
-    "help.header": "📖 *Bantuan*",
-    "help.none": "Belum ada perangkat yang bisa Anda akses. Minta admin memberi akses.",
-    "help.text": "Perintah: /status /devices /on <nama> /off <nama>",
+    "account.info": "🪪 Akun Saya\n\nNama: {name}\nID Telegram: {uid}\nPeran: {role}",
+    "help.header": "📖 Bantuan",
+    "help.none": "Belum ada perangkat yang tersedia untuk akun Anda.",
+    "help.text": "Perangkat",
     "users.header": "👥 *User Telegram*",
     "devices.header": "📱 *Perangkat*",
     "status.header": "📊 *Status*",
@@ -72,12 +67,12 @@ SEED: dict[str, str] = {
     "users.row": "`{id}` — {label} — {role}{active}",
     # ── Penolakan ──
     "deny.public": (
-        "🚫 *Akses ditolak*\n"
-        "Anda belum memiliki akses.\n"
-        "`User ID: {uid}`\n\n"
-        "Hubungi superadmin untuk mendapatkan akses."
+        "🪪 Akun Saya\n\n"
+        "ID Telegram: {uid}\n"
+        "Status: Belum mendapat akses\n\n"
+        "Kirim ID Telegram ini ke Superadmin untuk meminta akses."
     ),
-    "deny.role": "⛔ *Akses ditolak*\nAnda tidak memiliki izin untuk {action}.",
+    "deny.role": "🔒 Akses terbatas\n\nPeran Anda belum memiliki izin untuk {action}.",
     "deny.device": "Anda tidak memiliki akses ke {device}.",
     "deny.rate_limit": "Terlalu sering. Coba lagi nanti.",
     # ── Hasil kontrol ──

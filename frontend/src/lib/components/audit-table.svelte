@@ -38,13 +38,13 @@
 	let detail = $state<AuditEntry | null>(null);
 
 	const resultOptions = [
-		{ value: 'all', label: 'semua' },
+		{ value: 'all', label: 'all' },
 		{ value: 'ok', label: 'ok' },
 		{ value: 'denied', label: 'denied' },
 		{ value: 'error', label: 'error' }
 	];
 	const actorOptions = [
-		{ value: 'all', label: 'semua' },
+		{ value: 'all', label: 'all' },
 		{ value: 'web', label: 'web' },
 		{ value: 'telegram', label: 'telegram' },
 		{ value: 'api_key', label: 'api_key' },
@@ -52,7 +52,7 @@
 	];
 
 	// Guards against a slow earlier request overwriting a newer one: typing in the
-	// Aksi box fires on every keystroke, and responses can arrive out of order.
+	// Action box fires on every keystroke, and responses can arrive out of order.
 	let requestSeq = 0;
 
 	async function load() {
@@ -72,7 +72,7 @@
 			hasNext = response.items.length === limit;
 		} catch (failure) {
 			if (seq !== requestSeq) return;
-			error = failure instanceof Error ? failure.message : 'Gagal memuat audit log';
+			error = failure instanceof Error ? failure.message : 'Could not load the audit log';
 			entries = [];
 			hasNext = false;
 		} finally {
@@ -85,7 +85,7 @@
 		void load();
 	}
 
-	// The Aksi box filters by substring, so a request per keystroke is waste and
+	// The Action box filters by substring, so a request per keystroke is waste and
 	// makes out-of-order responses likely. Debounce, and still guard in load().
 	let actionTimer: ReturnType<typeof setTimeout> | undefined;
 	function applyActionFilter() {
@@ -145,7 +145,7 @@
 		</label>
 
 		<label class="flex flex-col gap-1 text-xs">
-			<span class="text-muted-foreground">Aksi</span>
+			<span class="text-muted-foreground">Action</span>
 			<Input
 				class="h-8 w-40"
 				placeholder="mis. access.denied"
@@ -156,29 +156,29 @@
 
 		<Button variant="outline" size="sm" onclick={load} disabled={loading}>
 			<RefreshCw class="size-4" />
-			Segarkan
+			Refresh
 		</Button>
 	</div>
 
 	{#if error}
 		<div class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
 			{error}
-			<Button variant="link" size="sm" onclick={load}>Coba lagi</Button>
+			<Button variant="link" size="sm" onclick={load}>Try again</Button>
 		</div>
 	{:else if loading && entries.length === 0}
 		<Skeleton class="h-48 w-full rounded-xl" />
 	{:else if entries.length === 0}
 		<div class="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-			Tidak ada entri audit pada filter ini.
+			No audit entries match these filters.
 		</div>
 	{:else}
 		<div class="overflow-x-auto rounded-md border">
 			<Table>
 				<TableHeader>
 					<TableRow>
-						<TableHead class="whitespace-nowrap text-xs">Waktu</TableHead>
+						<TableHead class="whitespace-nowrap text-xs">Time</TableHead>
 						<TableHead>Aktor</TableHead>
-						<TableHead>Aksi</TableHead>
+						<TableHead>Action</TableHead>
 						<TableHead>Target</TableHead>
 						<TableHead>Hasil</TableHead>
 						<TableHead></TableHead>
@@ -201,12 +201,12 @@
 								{/if}
 							</TableCell>
 							<TableCell>
-								<Badge variant={entry.result === 'ok' ? 'secondary' : 'destructive'}>
+								<Badge variant={entry.result === 'ok' ? 'success' : entry.result === 'denied' ? 'warning' : 'destructive'}>
 									{entry.result}
 								</Badge>
 							</TableCell>
 							<TableCell>
-								<Button variant="ghost" size="sm" onclick={() => (detail = entry)}>Detail</Button>
+								<Button variant="ghost" size="sm" onclick={() => (detail = entry)}>Details</Button>
 							</TableCell>
 						</TableRow>
 					{/each}
@@ -225,7 +225,7 @@
 				}}
 			>
 				<ChevronLeft class="size-4" />
-				Sebelumnya
+				Previous
 			</Button>
 			<Button
 				variant="outline"
@@ -236,7 +236,7 @@
 					void load();
 				}}
 			>
-				Berikutnya
+				Next
 				<ChevronRight class="size-4" />
 			</Button>
 		</div>
@@ -255,23 +255,23 @@
 		<button
 			type="button"
 			class="absolute inset-0 cursor-default"
-			aria-label="Tutup detail audit"
+			aria-label="Close audit details"
 			onclick={() => (detail = null)}
 		></button>
 		<div
 			class="relative h-full w-full max-w-md overflow-y-auto bg-background p-5 shadow-xl"
 			role="dialog"
 			aria-modal="true"
-			aria-label="Detail audit"
+			aria-label="Audit details"
 			tabindex="-1"
 		>
 			<div class="flex items-center justify-between">
-				<h3 class="text-base font-semibold">Detail audit</h3>
-				<Button variant="ghost" size="sm" onclick={() => (detail = null)}>Tutup</Button>
+				<h3 class="text-base font-semibold">Audit details</h3>
+				<Button variant="ghost" size="sm" onclick={() => (detail = null)}>Close</Button>
 			</div>
 			<dl class="mt-4 space-y-2 text-sm">
 				<div class="flex justify-between gap-4">
-					<dt class="text-muted-foreground">Waktu</dt>
+					<dt class="text-muted-foreground">Time</dt>
 					<dd>{format.dateTime(detail.at)}</dd>
 				</div>
 				<div class="flex justify-between gap-4">
@@ -279,7 +279,7 @@
 					<dd>{detail.actor_kind} · {detail.actor_label ?? '-'}</dd>
 				</div>
 				<div class="flex justify-between gap-4">
-					<dt class="text-muted-foreground">Aksi</dt>
+					<dt class="text-muted-foreground">Action</dt>
 					<dd class="font-mono">{detail.action}</dd>
 				</div>
 				<div class="flex justify-between gap-4">

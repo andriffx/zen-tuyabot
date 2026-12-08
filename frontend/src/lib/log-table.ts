@@ -52,7 +52,7 @@ export function createLogState<T>(limit = 50) {
 				// A full page may have more; a short page is the end.
 				hasNext = response.items.length === limit;
 			} catch (failure) {
-				error = failure instanceof Error ? failure.message : 'Gagal memuat data';
+				error = failure instanceof Error ? failure.message : 'Could not load data';
 				items = [];
 				hasNext = false;
 			} finally {

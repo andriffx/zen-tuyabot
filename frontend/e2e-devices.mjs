@@ -40,9 +40,9 @@ await page.waitForTimeout(1000);
 
 const existing = await page.locator('[data-slot="card"]').count();
 if (existing === 0) {
-	await page.click('text=Tambah device pertama');
+	await page.click('text=Add your first device');
 } else {
-	await page.click('text=Tambah device');
+	await page.click('text=Add device');
 }
 await page.waitForTimeout(600);
 
@@ -51,7 +51,7 @@ await page.fill('#dev-label', 'Pompa Uji');
 await page.fill('#dev-tuya', 'bf00000000000001');
 await page.fill('#dev-key', 'local-key-uji');
 await page.fill('#dev-ip', '192.168.1.77');
-await page.click('text=Simpan');
+await page.click('text=Save');
 await page.waitForTimeout(2500);
 
 const created = await page.isVisible('text=Pompa Uji');
@@ -60,21 +60,21 @@ await snap(page, `10-device-created`);
 
 // The card must carry the template DPS and show as offline (no real device).
 const body = await page.locator('body').innerText();
-check('card shows the offline explanation', body.includes('Perangkat tidak merespons'));
-check('card shows MATI/unknown switch state', /MATI|tidak diketahui/.test(body));
+check('card shows the offline explanation', body.includes('Device is not responding'));
+check('card shows an off or unknown switch state', /\bOFF\b|Unknown/.test(body));
 
 // Detail page loads with the DPS table.
-await page.click('text=Detail');
+await page.click('text=Details');
 await page.waitForTimeout(2000);
 check('detail page opens', new URL(page.url()).pathname.startsWith('/devices/'), page.url());
 const detail = await page.locator('body').innerText();
-check('detail shows the DPS mapping table', detail.includes('Pemetaan DPS'));
+check('detail shows the DPS mapping table', detail.includes('DPS mapping'));
 check('detail maps switch to DP 1', /switch\s*1/.test(detail.replace(/\n/g, ' ')));
 await snap(page, `11-device-detail`);
 
 // Clean up so repeated runs stay idempotent.
 page.on('dialog', (dialog) => dialog.accept());
-await page.click('text=Hapus');
+await page.click('text=Delete');
 await page.waitForTimeout(2000);
 check('device removed', new URL(page.url()).pathname === '/devices');
 

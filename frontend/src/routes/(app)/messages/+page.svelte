@@ -26,7 +26,7 @@
 			messages = (await botMessagesApi.list()).messages;
 			drafts = Object.fromEntries(messages.map((message) => [message.key, message.text]));
 		} catch (failure) {
-			error = failure instanceof ApiError ? failure.detail : 'Gagal memuat pesan bot.';
+			error = failure instanceof ApiError ? failure.detail : 'Could not load bot messages.';
 		} finally {
 			loading = false;
 		}
@@ -40,10 +40,10 @@
 		savingKey = message.key;
 		try {
 			await botMessagesApi.update(message.key, drafts[message.key] ?? '');
-			toast.success('Teks disimpan');
+			toast.success('Message saved');
 			await load();
 		} catch (failure) {
-			toast.error(failure instanceof ApiError ? failure.detail : 'Gagal menyimpan');
+			toast.error(failure instanceof ApiError ? failure.detail : 'Could not save');
 		} finally {
 			savingKey = null;
 		}
@@ -53,7 +53,7 @@
 		try {
 			previews[message.key] = (await botMessagesApi.preview(message.key)).text;
 		} catch (failure) {
-			toast.error(failure instanceof ApiError ? failure.detail : 'Gagal pratinjau');
+			toast.error(failure instanceof ApiError ? failure.detail : 'Could not load preview');
 		}
 	}
 
@@ -72,12 +72,12 @@
 <div class="space-y-4">
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<div>
-			<h1 class="text-xl font-semibold">Pesan Bot</h1>
+			<h1 class="text-xl font-semibold">Bot Messages</h1>
 			<p class="text-sm text-muted-foreground">
-				Teks yang diterima pengguna di chat Telegram. Perubahan langsung dipakai bot.
+				Edit the messages users receive in Telegram. Saved changes take effect immediately.
 			</p>
 		</div>
-		<Button variant="outline" onclick={load} disabled={loading}>Muat ulang</Button>
+		<Button variant="outline" onclick={load} disabled={loading}>Reload</Button>
 	</div>
 
 	{#if error}
@@ -95,11 +95,11 @@
 								<code class="text-xs text-muted-foreground">{message.key}</code>
 								<div class="flex gap-1">
 									<Button size="sm" variant="ghost" onclick={() => preview(message)}>
-										<Eye class="size-4" /> Pratinjau
+										<Eye class="size-4" /> Preview
 									</Button>
 									{#if isDirty(message)}
 										<Button size="sm" variant="ghost" onclick={() => resetDraft(message)}>
-											<RotateCcw class="size-4" /> Batalkan
+											<RotateCcw class="size-4" /> Discard changes
 										</Button>
 									{/if}
 									<Button
@@ -107,7 +107,7 @@
 										onclick={() => save(message)}
 										disabled={!isDirty(message) || savingKey === message.key}
 									>
-										<Save class="size-4" /> Simpan
+										<Save class="size-4" /> Save
 									</Button>
 								</div>
 							</div>

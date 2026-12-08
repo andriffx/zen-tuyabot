@@ -14,7 +14,7 @@ from ..web.deps import Principal
 logger = logging.getLogger(__name__)
 
 
-def resolve(telegram_id: int) -> Principal | None:
+def resolve(telegram_id: int, *, record_activity: bool = True) -> Principal | None:
     """None means 'public': only /start and /help are available."""
     record = telegram_users.get(telegram_id)
     if record is None or not record.get("is_active"):
@@ -24,7 +24,8 @@ def resolve(telegram_id: int) -> Principal | None:
     if role is None:
         return None
 
-    telegram_users.touch(telegram_id)
+    if record_activity:
+        telegram_users.touch(telegram_id)
     return Principal(
         actor_kind="telegram",
         actor_id=telegram_id,

@@ -6,6 +6,8 @@ export type DeviceView = Device & { live: StreamDevice | null };
 export type DeviceFormPayload = {
 	name?: string;
 	label?: string;
+	telegram_icon?: string | null;
+	description?: string | null;
 	tuya_id?: string;
 	local_key?: string;
 	ip?: string;
@@ -13,6 +15,7 @@ export type DeviceFormPayload = {
 	type?: string;
 	dps?: Record<string, number>;
 	features?: Record<string, boolean>;
+	watchdog_role_ids?: number[] | null;
 	access_roles?: number[];
 };
 
@@ -26,7 +29,7 @@ export const devices = {
 	statusText(status: Pick<DeviceStatus, 'success' | 'online'>): string {
 		return status.success && status.online
 			? ''
-			: 'Perangkat tidak merespons. Periksa IP dan local key.';
+			: 'Device is not responding. Check its IP address and local key.';
 	},
 
 	onlineOf(view: DeviceView): boolean {
@@ -38,8 +41,9 @@ export const devices = {
 	},
 
 	/** Watchdog devices are shut off automatically, so a manual toggle needs a confirm. */
-	requiresConfirm(device: Pick<Device, 'features'>): boolean {
-		return Boolean(device.features?.watchdog);
+	requiresConfirm(device: Pick<Device, 'features' | 'watchdog_role_ids'>, roleId?: number): boolean {
+		return Boolean(device.features?.watchdog) &&
+			(device.watchdog_role_ids == null || (roleId !== undefined && device.watchdog_role_ids.includes(roleId)));
 	},
 
 	/** Client-side validation; the server is still authoritative. */
@@ -47,22 +51,22 @@ export const devices = {
 		const errors: FieldError[] = [];
 
 		if (!editing) {
-			if (!payload.name?.trim()) errors.push({ key: 'name', message: 'Nama wajib diisi' });
+			if (!payload.name?.trim()) errors.push({ key: 'name', message: 'Name is required' });
 			else if (!/^[a-z0-9_-]+$/.test(payload.name.trim()))
-				errors.push({ key: 'name', message: 'Nama hanya huruf kecil, angka, - atau _' });
+				errors.push({ key: 'name', message: 'Use lowercase letters, numbers, hyphens, or underscores' });
 			if (!payload.tuya_id?.trim())
-				errors.push({ key: 'tuya_id', message: 'Tuya ID wajib diisi' });
+				errors.push({ key: 'tuya_id', message: 'Tuya ID is required' });
 			if (!payload.local_key?.trim())
-				errors.push({ key: 'local_key', message: 'Local key wajib diisi' });
+				errors.push({ key: 'local_key', message: 'Local key is required' });
 		}
 
 		if (payload.version !== undefined && !Number.isFinite(Number(payload.version))) {
-			errors.push({ key: 'version', message: 'Versi harus angka' });
+			errors.push({ key: 'version', message: 'Version must be a number' });
 		}
 
 		for (const [key, index] of Object.entries(payload.dps ?? {})) {
 			if (!Number.isInteger(index) || index < 0) {
-				errors.push({ key: 'dps', message: `DP untuk ${key} harus bilangan bulat ≥ 0` });
+				errors.push({ key: 'dps', message: `DP for ${key} must be a non-negative integer` });
 				break;
 			}
 		}

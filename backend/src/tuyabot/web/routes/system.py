@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 
 from ...maintenance import service as maintenance_service
+from ...storage import db
 from ...storage.repos import audit
+from ...telegram.manager import manager
 from ..deps import Principal, request_id, require
 
 router = APIRouter(prefix="/api", tags=["system"])
@@ -21,15 +23,20 @@ async def maintenance_status() -> dict[str, Any]:
 
 @router.get("/maintenance")
 async def read_maintenance(principal: Principal = Depends(require("monitoring"))) -> dict[str, Any]:
-    return {"maintenance": maintenance_service.is_on(), "state": maintenance_service.current()}
+    state = maintenance_service.current()
+    return {"maintenance": bool(state.get("on")), "state": state}
 
 
 @router.post("/maintenance")
 async def toggle_maintenance(
     payload: dict[str, Any],
     request: Request,
+    background_tasks: BackgroundTasks,
     principal: Principal = Depends(require("manage_devices")),
 ) -> dict[str, Any]:
+    if principal.actor_kind != "web" or principal.role_slug != "superadmin":
+        raise HTTPException(status_code=403, detail="Hanya Superadmin web yang dapat mengubah mode pemeliharaan")
+
     enabled = bool(payload.get("enabled", True))
     reason = payload.get("reason")
     if enabled:
@@ -40,9 +47,22 @@ async def toggle_maintenance(
             minutes = int(minutes) if minutes else settings_service.get_int("maintenance.auto_off_minutes")
         except (TypeError, ValueError):
             minutes = None
-        state = maintenance_service.enable(reason=reason, auto_off_minutes=minutes)
+        with db.connection(immediate=True):
+            finished = maintenance_service.finish(only_expired=True)
+            was_active = maintenance_service.is_on()
+            state = maintenance_service.enable(reason=reason, auto_off_minutes=minutes)
+            is_active = maintenance_service.is_on()
+            if not is_active:
+                state = maintenance_service.disable()
+        if finished:
+            background_tasks.add_task(manager.notify_maintenance, enabled=False)
+        if is_active and not was_active:
+            background_tasks.add_task(manager.notify_maintenance, enabled=True)
     else:
-        state = maintenance_service.disable()
+        if maintenance_service.finish():
+            background_tasks.add_task(manager.notify_maintenance, enabled=False)
+        state = maintenance_service.current()
+        is_active = False
 
     audit.write(
         principal.actor_kind, principal.actor_id, principal.label,
@@ -52,7 +72,7 @@ async def toggle_maintenance(
         ip=request.client.host if request.client else None,
         request_id=request_id(request),
     )
-    return {"maintenance": maintenance_service.is_on(), "state": state}
+    return {"maintenance": is_active, "state": state}
 
 
 @router.get("/audit")

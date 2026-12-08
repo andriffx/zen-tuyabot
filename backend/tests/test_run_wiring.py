@@ -7,7 +7,7 @@ from tuyabot import main
 
 def test_build_scheduler_registers_every_job():
     names = {job.name for job in main.build_scheduler().jobs}
-    assert names == {"cache-warm", "power-snapshot", "housekeeping", "backup", "session-sweep"}
+    assert names == {"cache-warm", "power-snapshot", "housekeeping", "backup", "session-sweep", "maintenance-expiry"}
 
 
 def test_backup_job_does_not_wait_a_full_interval():

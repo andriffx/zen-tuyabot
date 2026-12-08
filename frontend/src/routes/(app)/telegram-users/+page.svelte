@@ -74,7 +74,7 @@
 			allowedRoleIds = roles.filter((role) => role.permissions.every((key) => editable.has(key) || !auth.can('manage_users'))).map((role) => role.id);
 			roleId = allowedRoleIds[0] ?? roles[0]?.id ?? null;
 		} catch (failure) {
-			error = failure instanceof ApiError ? failure.detail : 'Gagal memuat user Telegram.';
+			error = failure instanceof ApiError ? failure.detail : 'Could not load Telegram users.';
 		} finally {
 			loading = false;
 		}
@@ -87,11 +87,11 @@
 
 		const parsed = Number(telegramId);
 		if (!Number.isInteger(parsed) || parsed <= 0) {
-			fieldErrors.telegram_id = 'Telegram ID harus angka positif';
+			fieldErrors.telegram_id = 'Telegram ID must be a positive number';
 			return;
 		}
 		if (roleId === null) {
-			fieldErrors.role_id = 'Pilih role';
+			fieldErrors.role_id = 'Select a role';
 			return;
 		}
 
@@ -102,7 +102,7 @@
 				label: label.trim() || null,
 				role_id: roleId
 			});
-			toast.success('User Telegram didaftarkan');
+			toast.success('Telegram user registered');
 			dialogOpen = false;
 			telegramId = '';
 			label = '';
@@ -113,7 +113,7 @@
 				formError = failure.detail;
 				for (const field of failure.fieldErrors) fieldErrors[field.key] = field.message;
 			} else {
-				formError = 'Terjadi kesalahan tak terduga.';
+				formError = 'An unexpected error occurred.';
 			}
 		} finally {
 			saving = false;
@@ -123,10 +123,10 @@
 	async function changeRole(user: TelegramUser, newRoleId: number) {
 		try {
 			await telegramUsersApi.update(user.telegram_id, { role_id: newRoleId });
-			toast.success('Role diperbarui');
+			toast.success('Role updated');
 			await load();
 		} catch (failure) {
-			toast.error(failure instanceof ApiError ? failure.detail : 'Gagal mengubah role');
+			toast.error(failure instanceof ApiError ? failure.detail : 'Could not update the role');
 		}
 	}
 
@@ -135,18 +135,18 @@
 			await telegramUsersApi.update(user.telegram_id, { is_active: !user.is_active });
 			await load();
 		} catch (failure) {
-			toast.error(failure instanceof ApiError ? failure.detail : 'Gagal mengubah status');
+			toast.error(failure instanceof ApiError ? failure.detail : 'Could not update the status');
 		}
 	}
 
 	async function remove(user: TelegramUser) {
-		if (!confirm(`Hapus user Telegram ${user.telegram_id}?`)) return;
+		if (!confirm(`Delete Telegram user ${user.telegram_id}?`)) return;
 		try {
 			await telegramUsersApi.remove(user.telegram_id);
-			toast.success('User dihapus');
+			toast.success('User deleted');
 			await load();
 		} catch (failure) {
-			toast.error(failure instanceof ApiError ? failure.detail : 'Gagal menghapus');
+			toast.error(failure instanceof ApiError ? failure.detail : 'Could not delete');
 		}
 	}
 
@@ -158,13 +158,13 @@
 		<div>
 			<h1 class="text-xl font-semibold">Telegram Users</h1>
 			<p class="text-sm text-muted-foreground">
-				Identitas bot, bukan akun web. Tidak bisa login ke dashboard.
+				Manage users and access to the Telegram bot.
 			</p>
 		</div>
 		<div class="flex gap-2">
-			<Button variant="outline" onclick={load}><RefreshCw class="size-4" />Segarkan</Button>
+			<Button variant="outline" onclick={load}><RefreshCw class="size-4" />Refresh</Button>
 			{#if canManage}
-				<Button onclick={() => (dialogOpen = true)}><Plus class="size-4" />Daftarkan</Button>
+				<Button onclick={() => (dialogOpen = true)}><Plus class="size-4" />Register</Button>
 			{/if}
 		</div>
 	</div>
@@ -172,15 +172,15 @@
 	{#if error}
 		<div class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
 			{error}
-			<Button variant="link" size="sm" onclick={load}>Coba lagi</Button>
+			<Button variant="link" size="sm" onclick={load}>Try again</Button>
 		</div>
 	{:else if loading}
 		<Skeleton class="h-48 w-full rounded-xl" />
 	{:else if users.length === 0}
 		<Card>
-			<CardHeader><CardTitle class="text-base">Belum ada user Telegram</CardTitle></CardHeader>
+			<CardHeader><CardTitle class="text-base">No Telegram users yet</CardTitle></CardHeader>
 			<CardContent class="text-sm text-muted-foreground">
-				User yang belum terdaftar hanya mendapat /start dan /help.
+				Unregistered users can view their account ID and help.
 			</CardContent>
 		</Card>
 	{:else}
@@ -192,8 +192,8 @@
 						<TableHead>Label</TableHead>
 						<TableHead>Role</TableHead>
 						<TableHead>Status</TableHead>
-						<TableHead>Terakhir aktif</TableHead>
-						<TableHead class="text-right">Aksi</TableHead>
+						<TableHead>Last seen</TableHead>
+						<TableHead class="text-right">Action</TableHead>
 					</TableRow>
 				</TableHeader>
 				<TableBody>
@@ -225,8 +225,8 @@
 								{/if}
 							</TableCell>
 							<TableCell>
-								<Badge variant={user.is_active ? 'secondary' : 'outline'}>
-									{user.is_active ? 'aktif' : 'nonaktif'}
+								<Badge variant={user.is_active ? 'success' : 'outline'}>
+									{user.is_active ? 'Active' : 'Inactive'}
 								</Badge>
 							</TableCell>
 							<TableCell class="text-xs text-muted-foreground">
@@ -236,9 +236,9 @@
 								{#if canManage}
 									<div class="flex justify-end gap-1">
 										<Button size="sm" variant="ghost" onclick={() => toggleActive(user)}>
-											{user.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+											{user.is_active ? 'Disable' : 'Enable'}
 										</Button>
-										<Button size="sm" variant="ghost" onclick={() => remove(user)}>Hapus</Button>
+										<Button size="sm" variant="ghost" onclick={() => remove(user)}>Delete</Button>
 									</div>
 								{/if}
 							</TableCell>
@@ -254,9 +254,9 @@
 	<DialogContent class="sm:max-w-md">
 		<form onsubmit={create}>
 			<DialogHeader>
-				<DialogTitle>Daftarkan user Telegram</DialogTitle>
+				<DialogTitle>Register Telegram user</DialogTitle>
 				<DialogDescription>
-					Minta pengguna mengirim /whoami ke bot untuk mengetahui Telegram ID-nya.
+					Ask the user to send /whoami to the bot to find their Telegram ID.
 				</DialogDescription>
 			</DialogHeader>
 
@@ -270,7 +270,7 @@
 				</div>
 				<div class="space-y-1">
 					<Label for="tg-label">Label</Label>
-					<Input id="tg-label" bind:value={label} placeholder="Nama panggilan" />
+					<Input id="tg-label" bind:value={label} placeholder="Display name" />
 				</div>
 				<div class="space-y-1">
 					<Label for="tg-role">Role</Label>
@@ -281,7 +281,7 @@
 						onValueChange={(next) => (roleId = next ? Number(next) : null)}
 					>
 						<SelectTrigger id="tg-role" class="w-full">
-							<SelectValue placeholder="Pilih role" />
+							<SelectValue placeholder="Select a role" />
 						</SelectTrigger>
 						<SelectContent>
 							{#each roles.filter((role) => allowedRoleIds.includes(role.id)) as role (role.id)}
@@ -299,8 +299,8 @@
 			</div>
 
 			<DialogFooter>
-				<Button type="button" variant="outline" onclick={() => (dialogOpen = false)}>Batal</Button>
-				<Button type="submit" disabled={saving}>{saving ? 'Menyimpan…' : 'Daftarkan'}</Button>
+				<Button type="button" variant="outline" onclick={() => (dialogOpen = false)}>Cancel</Button>
+				<Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Register'}</Button>
 			</DialogFooter>
 		</form>
 	</DialogContent>

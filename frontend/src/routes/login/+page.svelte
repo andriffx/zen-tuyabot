@@ -25,21 +25,21 @@
 
 		try {
 			await auth.login(username, password);
-			toast.success('Berhasil masuk');
+			toast.success('Signed in');
 			await goto('/', { replaceState: true });
 		} catch (error) {
 			if (error instanceof ApiError) {
 				if (error.status === 429) {
-					formError = 'Terlalu banyak percobaan masuk. Coba lagi nanti.';
+					formError = 'Too many sign-in attempts. Try again later.';
 					retryAfter = Number(error.detail.match(/\d+/)?.[0] ?? 0) || null;
 				} else if (error.status === 401) {
-					formError = 'Username atau password salah.';
+					formError = 'Incorrect username or password.';
 				} else {
 					formError = error.detail;
 				}
 				for (const field of error.fieldErrors) fieldErrors[field.key] = field.message;
 			} else {
-				formError = 'Terjadi kesalahan tak terduga.';
+				formError = 'An unexpected error occurred.';
 			}
 		} finally {
 			pending = false;
@@ -54,7 +54,7 @@
 				<img src={asset('favicon.svg')} alt="" class="size-8" />
 				<span class="text-sm font-semibold tracking-tight">Zen Tuyabot</span>
 			</div>
-			<CardTitle>Masuk</CardTitle>
+			<CardTitle>Sign in</CardTitle>
 			<CardDescription>Dashboard Zen Tuyabot</CardDescription>
 		</CardHeader>
 		<CardContent>
@@ -83,12 +83,12 @@
 					<p class="text-sm text-destructive" role="alert">
 						{formError}
 						{#if retryAfter}
-							<span class="text-muted-foreground">(coba lagi dalam {retryAfter} detik)</span>
+							<span class="text-muted-foreground">(try again in {retryAfter}s)</span>
 						{/if}
 					</p>
 				{/if}
 				<Button type="submit" class="w-full" disabled={pending}>
-					{pending ? 'Memproses…' : 'Masuk'}
+					{pending ? 'Signing in…' : 'Sign in'}
 				</Button>
 			</form>
 		</CardContent>

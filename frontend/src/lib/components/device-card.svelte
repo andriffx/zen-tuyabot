@@ -4,27 +4,29 @@
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card';
 	import { format } from '#lib/format';
 	import { devices, type DeviceView } from '#lib/devices';
-	import { Power, PowerOff } from '@lucide/svelte';
+	import { Power, PowerOff, Settings } from '@lucide/svelte';
 
 	let {
 		device,
 		canControl = false,
 		busy = false,
 		compact = false,
-		onToggle
+		onToggle,
+		onEdit
 	}: {
 		device: DeviceView;
 		canControl?: boolean;
 		busy?: boolean;
 		compact?: boolean;
 		onToggle: (device: DeviceView, on: boolean) => void;
+		onEdit?: (device: DeviceView) => void;
 	} = $props();
 
 	const online = $derived(devices.onlineOf(device));
 	const switchOn = $derived(devices.switchOf(device));
 	const hasPower = $derived('power' in (device.dps ?? {}));
 	const typeLabel = $derived(
-		device.type === 'bulb' ? 'Lampu' : device.type === 'plug' ? 'Smart plug' : device.type
+		device.type === 'bulb' ? 'Bulb' : device.type === 'plug' ? 'Smart plug' : device.type
 	);
 </script>
 
@@ -43,26 +45,38 @@
 				{#if device.ip}· {device.ip}{/if}
 			</p>
 		</div>
-		{#if switchOn !== null}
-			<Badge variant={switchOn ? 'default' : 'secondary'}>{switchOn ? 'NYALA' : 'MATI'}</Badge>
-		{:else}
-			<Badge variant="outline">tidak diketahui</Badge>
-		{/if}
+		<div class="flex shrink-0 items-center gap-1">
+			{#if switchOn !== null}
+				<Badge variant={switchOn ? 'success' : 'secondary'}>{switchOn ? 'ON' : 'OFF'}</Badge>
+			{:else}
+				<Badge variant="outline">Unknown</Badge>
+			{/if}
+			{#if onEdit}
+				<Button
+					variant="ghost"
+					size="icon"
+					aria-label={`Edit settings for ${device.label}`}
+					onclick={() => onEdit?.(device)}
+				>
+					<Settings aria-hidden="true" />
+				</Button>
+			{/if}
+		</div>
 	</CardHeader>
 
 	<CardContent class="space-y-3">
 		{#if hasPower}
 			<div class="grid grid-cols-3 gap-2 text-sm">
 				<div>
-					<div class="text-xs text-muted-foreground">Daya</div>
+					<div class="text-xs text-muted-foreground">Power</div>
 					<div class="font-mono">{format.watts(device.live?.power_w)}</div>
 				</div>
 				<div>
-					<div class="text-xs text-muted-foreground">Tegangan</div>
+					<div class="text-xs text-muted-foreground">Voltage</div>
 					<div class="font-mono">{format.volts(device.live?.voltage_v)}</div>
 				</div>
 				<div>
-					<div class="text-xs text-muted-foreground">Arus</div>
+					<div class="text-xs text-muted-foreground">Current</div>
 					<div class="font-mono">{format.amps(device.live?.current_a)}</div>
 				</div>
 			</div>
@@ -70,7 +84,7 @@
 
 		<p class="text-xs text-muted-foreground">
 			{online
-				? `Diperbarui ${format.age(device.live?.age_seconds)}`
+				? `Updated ${format.age(device.live?.age_seconds)}`
 				: devices.statusText({ success: online, online })}
 		</p>
 
@@ -83,7 +97,7 @@
 					onclick={() => onToggle(device, true)}
 				>
 					<Power class="size-4" />
-					Nyalakan
+					Turn on
 				</Button>
 				<Button
 					size="sm"
@@ -92,9 +106,9 @@
 					onclick={() => onToggle(device, false)}
 				>
 					<PowerOff class="size-4" />
-					Matikan
+					Turn off
 				</Button>
-				<Button size="sm" variant="ghost" href="/devices/{device.id}">Detail</Button>
+				<Button size="sm" variant="ghost" href="/devices/{device.id}">Details</Button>
 			</div>
 		{/if}
 	</CardContent>

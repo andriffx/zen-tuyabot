@@ -8,6 +8,7 @@
 	import MaintenanceScreen from '#lib/components/maintenance-screen.svelte';
 	import OfflineScreen from '#lib/components/offline-screen.svelte';
 	import { outcomeToLocation, type HydrateOutcome } from '#lib/guard';
+	import { nav } from '#lib/nav';
 	import { onMaintenance, onUnauthorized } from '#lib/api';
 	import { auth } from '#lib/stores/auth.svelte';
 	import { connectivity } from '#lib/stores/connectivity.svelte';
@@ -75,13 +76,17 @@
 	const view = $derived(outcome ? outcomeToLocation(outcome, page.url.pathname) : {});
 </script>
 
+<svelte:head>
+	<title>{nav.titleFor(page.url.pathname)}</title>
+</svelte:head>
+
 <ModeWatcher />
 <TooltipProvider>
 	<Toaster richColors position="top-right" />
 
 	{#if outcome === null}
 		<div class="flex min-h-svh items-center justify-center">
-			<p class="text-sm text-muted-foreground">Memuat…</p>
+			<p class="text-sm text-muted-foreground">Loading…</p>
 		</div>
 	{:else if view.render === 'offline'}
 		<OfflineScreen />

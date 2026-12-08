@@ -39,7 +39,7 @@
 		formError = null;
 
 		if (newPassword !== confirm) {
-			fieldErrors.confirm = 'Konfirmasi password tidak sama';
+			fieldErrors.confirm = 'Passwords do not match';
 			return;
 		}
 
@@ -48,8 +48,8 @@
 			const result = await authApi.changePassword(currentPassword, newPassword);
 			toast.success(
 				result.sessions_revoked > 0
-					? `Password diubah. ${result.sessions_revoked} sesi lain dicabut.`
-					: 'Password diubah'
+					? `Password updated. ${result.sessions_revoked} other sessions ended.`
+					: 'Password updated'
 			);
 			open = false;
 		} catch (error) {
@@ -57,7 +57,7 @@
 				formError = error.detail;
 				for (const field of error.fieldErrors) fieldErrors[field.key] = field.message;
 			} else {
-				formError = 'Terjadi kesalahan tak terduga.';
+				formError = 'An unexpected error occurred.';
 			}
 		} finally {
 			pending = false;
@@ -69,27 +69,27 @@
 	<DialogContent class="sm:max-w-md">
 		<form onsubmit={submit}>
 			<DialogHeader>
-				<DialogTitle>Ubah password</DialogTitle>
+				<DialogTitle>Change password</DialogTitle>
 				<DialogDescription>
-					Sesi Anda yang lain akan dicabut setelah password berubah.
+					Changing your password signs you out of other sessions.
 				</DialogDescription>
 			</DialogHeader>
 
 			<div class="space-y-3 py-4">
 				<div class="space-y-2">
-					<Label for="current-password">Password saat ini</Label>
+					<Label for="current-password">Current password</Label>
 					<Input id="current-password" type="password" bind:value={currentPassword} required />
 				</div>
 				<div class="space-y-2">
-					<Label for="new-password">Password baru</Label>
+					<Label for="new-password">New password</Label>
 					<Input id="new-password" type="password" bind:value={newPassword} required />
-					<p class="text-xs text-muted-foreground">Minimal 8 karakter.</p>
+					<p class="text-xs text-muted-foreground">At least 8 characters.</p>
 					{#if fieldErrors.new_password}
 						<p class="text-sm text-destructive">{fieldErrors.new_password}</p>
 					{/if}
 				</div>
 				<div class="space-y-2">
-					<Label for="confirm-password">Ulangi password baru</Label>
+					<Label for="confirm-password">Confirm new password</Label>
 					<Input id="confirm-password" type="password" bind:value={confirm} required />
 					{#if fieldErrors.confirm}
 						<p class="text-sm text-destructive">{fieldErrors.confirm}</p>
@@ -101,8 +101,8 @@
 			</div>
 
 			<DialogFooter>
-				<Button type="button" variant="outline" onclick={() => (open = false)}>Batal</Button>
-				<Button type="submit" disabled={pending}>{pending ? 'Menyimpan…' : 'Simpan'}</Button>
+				<Button type="button" variant="outline" onclick={() => (open = false)}>Cancel</Button>
+				<Button type="submit" disabled={pending}>{pending ? 'Saving…' : 'Save'}</Button>
 			</DialogFooter>
 		</form>
 	</DialogContent>

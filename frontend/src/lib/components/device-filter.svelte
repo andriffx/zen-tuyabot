@@ -21,7 +21,7 @@
 	// The device list is not known until load finishes, so the label list has to be
 	// derived: without `items` the trigger would render the device's id, not its label.
 	const items = $derived([
-		{ value: 'all', label: 'Semua' },
+		{ value: 'all', label: 'All' },
 		...devices.map((device) => ({ value: String(device.id), label: device.label }))
 	]);
 
@@ -40,7 +40,7 @@
 </script>
 
 <label class="flex items-center gap-2 text-sm">
-	<span class="text-muted-foreground">Perangkat</span>
+	<span class="text-muted-foreground">Device</span>
 	<Select
 		type="single"
 		{items}
@@ -48,10 +48,10 @@
 		onValueChange={(next) => change(next ?? 'all')}
 	>
 		<SelectTrigger size="sm" class="min-w-40">
-			<SelectValue placeholder="Semua" />
+			<SelectValue placeholder="All" />
 		</SelectTrigger>
 		<SelectContent>
-			<SelectItem value="all" label="Semua">Semua</SelectItem>
+			<SelectItem value="all" label="All">All</SelectItem>
 			{#each devices as device (device.id)}
 				<SelectItem value={String(device.id)} label={device.label}>{device.label}</SelectItem>
 			{/each}

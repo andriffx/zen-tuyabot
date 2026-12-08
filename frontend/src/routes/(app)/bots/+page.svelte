@@ -44,7 +44,7 @@
 		try {
 			bots = (await botsApi.list()).bots;
 		} catch (failure) {
-			error = failure instanceof ApiError ? failure.detail : 'Gagal memuat bot.';
+			error = failure instanceof ApiError ? failure.detail : 'Could not load bots.';
 		} finally {
 			loading = false;
 		}
@@ -56,13 +56,13 @@
 		saving = true;
 		try {
 			await botsApi.create(label.trim() || 'Bot', token.trim());
-			toast.success('Bot ditambahkan (nonaktif). Aktifkan setelah token dipastikan benar.');
+			toast.success('Bot added. Test its token before enabling it.');
 			createOpen = false;
 			label = '';
 			token = '';
 			await load();
 		} catch (failure) {
-			formError = failure instanceof ApiError ? failure.detail : 'Gagal menambah bot';
+			formError = failure instanceof ApiError ? failure.detail : 'Could not add the bot';
 		} finally {
 			saving = false;
 		}
@@ -82,11 +82,11 @@
 		saving = true;
 		try {
 			await botsApi.update(tokenTarget.id, { token: token.trim() });
-			toast.success('Token diganti. Bot dibangun ulang.');
+			toast.success('Token replaced. The bot will restart.');
 			tokenOpen = false;
 			await load();
 		} catch (failure) {
-			formError = failure instanceof ApiError ? failure.detail : 'Gagal mengganti token';
+			formError = failure instanceof ApiError ? failure.detail : 'Could not replace the token';
 		} finally {
 			saving = false;
 		}
@@ -96,10 +96,10 @@
 		busyId = bot.id;
 		try {
 			const result = enabled ? await botsApi.enable(bot.id) : await botsApi.disable(bot.id);
-			toast.success(`Bot ${enabled ? 'diaktifkan' : 'dinonaktifkan'} (${result.status})`);
+			toast.success(`Bot ${enabled ? 'enabled' : 'disabled'} (${result.status})`);
 			await load();
 		} catch (failure) {
-			toast.error(failure instanceof ApiError ? failure.detail : 'Gagal mengubah status bot');
+			toast.error(failure instanceof ApiError ? failure.detail : 'Could not change the bot status');
 		} finally {
 			busyId = null;
 		}
@@ -110,29 +110,29 @@
 		try {
 			const result = await botsApi.test(bot.id);
 			if (result.ok) toast.success(`Token valid: @${result.username}`);
-			else toast.error(result.message ?? 'Token tidak valid');
+			else toast.error(result.message ?? 'Invalid token');
 		} catch (failure) {
-			toast.error(failure instanceof ApiError ? failure.detail : 'Uji token gagal');
+			toast.error(failure instanceof ApiError ? failure.detail : 'Token test failed');
 		} finally {
 			busyId = null;
 		}
 	}
 
 	async function remove(bot: Bot) {
-		if (!confirm(`Hapus bot "${bot.label}"? Token tidak bisa dipulihkan.`)) return;
+		if (!confirm(`Delete bot "${bot.label}"? The token cannot be recovered.`)) return;
 		try {
 			await botsApi.remove(bot.id);
-			toast.success('Bot dihapus');
+			toast.success('Bot deleted');
 			await load();
 		} catch (failure) {
-			toast.error(failure instanceof ApiError ? failure.detail : 'Gagal menghapus bot');
+			toast.error(failure instanceof ApiError ? failure.detail : 'Could not delete the bot');
 		}
 	}
 
-	const statusVariant = (status: string): 'default' | 'secondary' | 'destructive' | 'outline' => {
-		if (status === 'running') return 'default';
+	const statusVariant = (status: string): 'success' | 'warning' | 'destructive' | 'outline' => {
+		if (status === 'running') return 'success';
 		if (status === 'error') return 'destructive';
-		if (status === 'starting' || status === 'stopping') return 'secondary';
+		if (status === 'starting' || status === 'stopping' || status === 'missing_token') return 'warning';
 		return 'outline';
 	};
 
@@ -144,13 +144,13 @@
 		<div>
 			<h1 class="text-xl font-semibold">Bots</h1>
 			<p class="text-sm text-muted-foreground">
-				Beberapa bot dapat aktif bersamaan. Token hanya bisa ditulis, tidak pernah ditampilkan.
+				Multiple bots can run at once. Saved tokens are hidden.
 			</p>
 		</div>
 		<div class="flex gap-2">
-			<Button variant="outline" onclick={load}><RefreshCw class="size-4" />Segarkan</Button>
+			<Button variant="outline" onclick={load}><RefreshCw class="size-4" />Refresh</Button>
 			{#if canManage}
-				<Button onclick={() => (createOpen = true)}><Plus class="size-4" />Tambah bot</Button>
+				<Button onclick={() => (createOpen = true)}><Plus class="size-4" />Add bot</Button>
 			{/if}
 		</div>
 	</div>
@@ -158,7 +158,7 @@
 	{#if error}
 		<div class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
 			{error}
-			<Button variant="link" size="sm" onclick={load}>Coba lagi</Button>
+			<Button variant="link" size="sm" onclick={load}>Try again</Button>
 		</div>
 	{:else if loading}
 		<div class="grid gap-4 md:grid-cols-2">
@@ -168,9 +168,9 @@
 		</div>
 	{:else if bots.length === 0}
 		<div class="rounded-lg border border-dashed p-10 text-center">
-			<p class="text-sm text-muted-foreground">Belum ada bot Telegram.</p>
+			<p class="text-sm text-muted-foreground">No Telegram bots have been added.</p>
 			{#if canManage}
-				<Button class="mt-3" onclick={() => (createOpen = true)}>Tambah bot pertama</Button>
+				<Button class="mt-3" onclick={() => (createOpen = true)}>Add your first bot</Button>
 			{/if}
 		</div>
 	{:else}
@@ -181,10 +181,12 @@
 						<div class="min-w-0">
 							<CardTitle class="truncate text-base">{bot.label}</CardTitle>
 							<p class="mt-1 text-xs text-muted-foreground">
-								{bot.bot_username ?? 'username belum diketahui'}
+								{bot.bot_username ?? 'Username unknown'}
 							</p>
 						</div>
-						<Badge variant={statusVariant(bot.runtime_status)}>{bot.runtime_status}</Badge>
+						<Badge variant={statusVariant(bot.runtime_status)} class="capitalize">
+							{bot.runtime_status.replaceAll('_', ' ')}
+						</Badge>
 					</CardHeader>
 					<CardContent class="space-y-3 text-sm">
 						<div class="flex items-center gap-2">
@@ -194,17 +196,17 @@
 								onCheckedChange={(checked) => toggle(bot, checked === true)}
 							/>
 							<span class="text-xs text-muted-foreground">
-								{bot.enabled ? 'aktif' : 'nonaktif'}
+								{bot.enabled ? 'Active' : 'Inactive'}
 							</span>
 							<span class="ml-auto text-xs text-muted-foreground">
-								OK terakhir: {format.dateTime(bot.last_ok_at)}
+								Last successful check: {format.dateTime(bot.last_ok_at)}
 							</span>
 						</div>
 
 						{#if bot.last_error}
 							<details class="rounded bg-destructive/5 p-2">
 								<summary class="cursor-pointer text-xs font-medium text-destructive">
-									Error terakhir
+									Last error
 								</summary>
 								<pre class="mt-1 overflow-x-auto whitespace-pre-wrap font-mono text-[11px]">{bot.last_error}</pre>
 							</details>
@@ -213,9 +215,9 @@
 						{#if canManage}
 							<div class="flex flex-wrap gap-2">
 								<Button size="sm" variant="outline" onclick={() => test(bot)} disabled={busyId === bot.id}>
-									Uji
+									Test
 								</Button>
-								<Button size="sm" variant="outline" onclick={() => openToken(bot)}>Ganti token</Button>
+								<Button size="sm" variant="outline" onclick={() => openToken(bot)}>Replace token</Button>
 								<Button size="sm" variant="ghost" onclick={() => remove(bot)}>
 									<Trash2 class="size-4" />
 								</Button>
@@ -232,9 +234,9 @@
 	<DialogContent class="sm:max-w-md">
 		<form onsubmit={create}>
 			<DialogHeader>
-				<DialogTitle>Tambah bot</DialogTitle>
+				<DialogTitle>Add bot</DialogTitle>
 				<DialogDescription>
-					Token dari @BotFather. Bot ditambahkan nonaktif agar bisa diuji dulu.
+					Enter the token from @BotFather. The bot starts disabled so you can test the token first.
 				</DialogDescription>
 			</DialogHeader>
 			<div class="space-y-3 py-4">
@@ -245,15 +247,15 @@
 				<div class="space-y-1">
 					<Label for="bot-token">Token</Label>
 					<Input id="bot-token" type="password" bind:value={token} required />
-					<p class="text-xs text-muted-foreground">Tidak bisa dibaca kembali setelah disimpan.</p>
+					<p class="text-xs text-muted-foreground">The token is hidden after you save it.</p>
 				</div>
 				{#if formError}
 					<p class="text-sm text-destructive" role="alert">{formError}</p>
 				{/if}
 			</div>
 			<DialogFooter>
-				<Button type="button" variant="outline" onclick={() => (createOpen = false)}>Batal</Button>
-				<Button type="submit" disabled={saving}>{saving ? 'Menyimpan…' : 'Simpan'}</Button>
+				<Button type="button" variant="outline" onclick={() => (createOpen = false)}>Cancel</Button>
+				<Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
 			</DialogFooter>
 		</form>
 	</DialogContent>
@@ -263,15 +265,14 @@
 	<DialogContent class="sm:max-w-md">
 		<form onsubmit={replaceToken}>
 			<DialogHeader>
-				<DialogTitle>Ganti token — {tokenTarget?.label}</DialogTitle>
+				<DialogTitle>Replace token — {tokenTarget?.label}</DialogTitle>
 				<DialogDescription>
-					Token lama tidak bisa ditampilkan. Menyimpan token baru akan membangun ulang bot ini
-					saja.
+					Saved tokens are hidden. Replacing this token restarts only this bot.
 				</DialogDescription>
 			</DialogHeader>
 			<div class="space-y-3 py-4">
 				<div class="space-y-1">
-					<Label for="new-token">Token baru</Label>
+					<Label for="new-token">New token</Label>
 					<Input id="new-token" type="password" bind:value={token} required />
 				</div>
 				{#if formError}
@@ -279,8 +280,8 @@
 				{/if}
 			</div>
 			<DialogFooter>
-				<Button type="button" variant="outline" onclick={() => (tokenOpen = false)}>Batal</Button>
-				<Button type="submit" disabled={saving}>{saving ? 'Menyimpan…' : 'Ganti token'}</Button>
+				<Button type="button" variant="outline" onclick={() => (tokenOpen = false)}>Cancel</Button>
+				<Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Replace token'}</Button>
 			</DialogFooter>
 		</form>
 	</DialogContent>

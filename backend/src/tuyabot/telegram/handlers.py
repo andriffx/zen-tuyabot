@@ -1,4 +1,4 @@
-"""Telegram command and callback handlers.
+"""Telegram command, menu and callback handlers.
 
 Handlers are generic: they resolve devices from the registry, never from a
 hardcoded name, so adding a device in the dashboard makes it controllable in
@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
 from ..access import bot_auth, rate_limit
@@ -23,6 +23,10 @@ from ..storage.repos import roles as roles_repo
 logger = logging.getLogger(__name__)
 
 EMOJI = {"plug": "🔌", "bulb": "💡", "switch": "🔘", "sensor": "📡"}
+
+
+def _device_icon(device: dict) -> str:
+    return device.get("telegram_icon") or EMOJI.get(device["type"], "🔌")
 
 
 def _msg(key: str, **context) -> str:
@@ -50,50 +54,49 @@ def _allowed(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
         role_limit = (role or {}).get("rate_limit_per_minute")
     return rate_limit.allow(f"tg:{_user_id(update)}", role_limit or limit, window)
 
-def _main_keyboard(principal) -> InlineKeyboardMarkup:
-    """Menu of what this principal may do, labelled from bot_messages.
 
-    Always returns a keyboard. An unregistered user has no role and no device,
-    but "Akun Saya" and "Bantuan" need neither, so withholding the whole menu
-    would leave them with a promise of a menu and nothing to tap.
-    """
+def _main_menu(principal) -> tuple[list[list[str]], dict[str, str | list[dict]]]:
+    """Build the visible rows and the actions for the text Telegram sends back."""
     role_id = principal.role_id if principal is not None else None
-    visible = bot_auth.allowed_devices(role_id)
-    rows: list[list[InlineKeyboardButton]] = []
+    device_groups: dict[str, list[dict]] = {}
+    for entry in bot_auth.allowed_devices(role_id):
+        if not entry["is_active"] or not (entry["access"]["can_on"] or entry["access"]["can_off"]):
+            continue
+        icon = _device_icon(entry)
+        label = entry["label"].strip()
+        device_groups.setdefault(f"{icon} {label}".strip(), []).append(entry)
+
+    actions: dict[str, str | list[dict]] = {}
+
+    def button(label: str, action: str | list[dict]) -> str:
+        label = label.strip()
+        if label.startswith("/"):
+            label = f"• {label}"
+        text = label
+        # Reply buttons have no callback data, so duplicate labels need unique text.
+        number = 1
+        while text in actions:
+            number += 1
+            text = f"{label} ({number})"
+        actions[text] = action
+        return text
+
+    account = button(_msg("menu.account"), "whoami")
+    help_button = button(_msg("menu.help"), "help")
+    sections = []
     if bot_auth.can(role_id, "monitoring"):
-        rows.append([InlineKeyboardButton(_msg("menu.monitoring"), callback_data="devices")])
+        sections.append([button(_msg("menu.monitoring"), "monitoring")])
     if bot_auth.can(role_id, "manage_users"):
-        rows.append([InlineKeyboardButton(_msg("menu.manage"), callback_data="users")])
-    controllable = [
-        entry
-        for entry in visible
-        if entry["access"]["can_on"] or entry["access"]["can_off"]
-    ]
-    for entry in controllable[:4]:
-        # Offer only the action this role actually holds: a menu that offers a
-        # button the role may not use is a trap, not a convenience.
-        buttons = []
-        if entry["access"]["can_on"]:
-            buttons.append(
-                InlineKeyboardButton(
-                    f"{_msg('btn.turn_on')} · {entry['label']}", callback_data=f"on:{entry['name']}"
-                )
-            )
-        if entry["access"]["can_off"]:
-            buttons.append(
-                InlineKeyboardButton(
-                    f"{_msg('btn.turn_off')} · {entry['label']}", callback_data=f"off:{entry['name']}"
-                )
-            )
-        rows.append(buttons)
-    # Always present, for every role and for a public user.
-    rows.append(
-        [
-            InlineKeyboardButton(_msg("menu.account"), callback_data="whoami"),
-            InlineKeyboardButton(_msg("menu.help"), callback_data="help"),
-        ]
-    )
-    return InlineKeyboardMarkup(rows)
+        sections.append([button(_msg("menu.manage"), "users")])
+
+    devices = [button(label, entries) for label, entries in device_groups.items()]
+    rows = [devices[index:index + 2] for index in range(0, len(devices), 2)]
+    return [*rows, *sections, [account, help_button]], actions
+
+
+def menu_keyboard(principal) -> ReplyKeyboardMarkup:
+    rows, _ = _main_menu(principal)
+    return ReplyKeyboardMarkup(rows, resize_keyboard=True, is_persistent=True)
 
 
 def _deny(principal, action: str, required: str) -> None:
@@ -120,68 +123,61 @@ async def _reply(update: Update, text: str, reply_markup=None) -> None:
     await update.effective_message.reply_text(text, reply_markup=reply_markup)
 
 
+def _role_name(principal) -> str | None:
+    role = roles_repo.get(principal.role_id)
+    return role["name"] if role else principal.role_slug
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     principal = _principal(context)
     if principal is None:
-        # Unregistered: no role, no device, but still a menu. The two buttons it
-        # offers (account, help) are exactly what this person needs to find the
-        # ID a Superadmin must register.
         user = update.effective_user
-        await _reply(
-            update,
-            _msg("start.public", name=getattr(user, "first_name", None) or "Tamu"),
-            reply_markup=_main_keyboard(None),
-        )
-        return
-
-    await _reply(
-        update,
-        _msg("start.greeting", name=principal.label, role=principal.role_slug),
-        reply_markup=_main_keyboard(principal),
-    )
+        text = _msg("start.public", name=getattr(user, "first_name", None) or "Tamu")
+    else:
+        text = _msg("start.greeting", name=principal.label, role=_role_name(principal))
+    await _reply(update, text, reply_markup=menu_keyboard(principal))
 
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     lines = [
         _msg("help.header"),
-        "/start — mulai",
-        "/help — bantuan ini",
-        "/whoami — identitas & role Anda",
+        "",
+        "/start — Buka menu utama",
+        "/whoami — Lihat akun dan ID Telegram",
+        "/help — Tampilkan bantuan",
     ]
     principal = _principal(context)
     if principal is None:
-        await _reply(update, "\n".join(lines))
+        await _reply(update, "\n".join(lines), reply_markup=menu_keyboard(principal))
         return
 
     role_id = principal.role_id
-    if bot_auth.allowed_devices(role_id):
-        lines += ["/devices — daftar perangkat", "/status — status semua perangkat"]
-    if any(
-        entry["access"]["can_on"] or entry["access"]["can_off"]
-        for entry in bot_auth.allowed_devices(role_id)
-    ):
-        lines += ["/on <nama> — nyalakan", "/off <nama> — matikan"]
+    devices = bot_auth.allowed_devices(role_id)
+    if devices:
+        lines += ["", _msg("help.text"), "/devices — Daftar perangkat", "/status — Lihat status perangkat"]
+        if any(entry["access"]["can_on"] for entry in devices):
+            lines.append("/on <nama> — Nyalakan perangkat")
+        if any(entry["access"]["can_off"] for entry in devices):
+            lines.append("/off <nama> — Matikan perangkat")
+    else:
+        lines += ["", _msg("help.none")]
     if bot_auth.can(role_id, "manage_users"):
         lines += [
-            "/users — daftar user Telegram",
-            "/adduser <telegram_id> <role> — daftarkan user",
-            "/removeuser <telegram_id> — hapus user",
+            "",
+            "Pengguna Telegram",
+            "/users — Daftar pengguna",
+            "/adduser <telegram_id> <role> — Daftarkan pengguna",
+            "/removeuser <telegram_id> — Hapus pengguna",
         ]
     if bot_auth.can(role_id, "view_logs"):
-        lines += ["/logs — aktivitas terakhir"]
-    if not bot_auth.allowed_devices(role_id):
-        # No device is visible, so do not advertise device commands.
-        lines.append(_msg("help.none"))
-    elif len(lines) == 4:
-        # Devices exist but no extra command applies beyond the base list.
-        lines.append(_msg("help.text"))
-    await _reply(update, "\n".join(lines))
+        lines += ["", "/logs — Lihat aktivitas terakhir"]
+    await _reply(update, "\n".join(lines), reply_markup=menu_keyboard(principal))
 
 
 async def whoami(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     principal = _principal(context)
     if principal is None:
-        await _reply(update, _msg("deny.public", uid=_user_id(update)))
+        await _reply(update, _msg("deny.public", uid=_user_id(update)), reply_markup=menu_keyboard(principal))
         return
     await _reply(
         update,
@@ -189,8 +185,9 @@ async def whoami(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             "account.info",
             uid=principal.actor_id,
             name=principal.label,
-            role=principal.role_slug,
+            role=_role_name(principal),
         ),
+        reply_markup=menu_keyboard(principal),
     )
 
 
@@ -210,7 +207,7 @@ async def devices_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         return
     lines = [_msg("devices.header")]
     for device in visible:
-        icon = EMOJI.get(device["type"], "🔌")
+        icon = _device_icon(device)
         lines.append(f"{icon} *{device['label']}* (`{device['name']}`)")
     await _reply(update, "\n".join(lines))
 
@@ -232,7 +229,7 @@ async def status_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             state = "🟢 NYALA" if result.get("switch_on") else "🔴 MATI"
             power = result.get("power_w")
             suffix = f" ({power:.1f}W)" if isinstance(power, (int, float)) else ""
-            lines.append(f"{EMOJI.get(device['type'], '🔌')} {device['label']}: {state}{suffix}")
+            lines.append(f"{_device_icon(device)} {device['label']}: {state}{suffix}")
         else:
             lines.append(_msg("notify.device_offline", device=device["label"]))
     await _reply(update, "\n".join(lines))
@@ -384,6 +381,7 @@ async def adduser_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         await _reply(update, _msg("users.subset_denied"))
         return
 
+    previous = telegram_users.get(target_id)
     telegram_users.upsert(
         target_id,
         role["id"],
@@ -400,6 +398,10 @@ async def adduser_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         details={"role_id": role["id"], "role_slug": role["slug"]},
     )
     await _reply(update, f"✅ `{target_id}` terdaftar dengan role *{role['slug']}*.")
+    if previous is None or (previous["is_active"] and previous["role_id"] != role["id"]):
+        from .manager import manager
+
+        await manager.refresh_user_menu(target_id)
 
 
 def guards_can_grant(actor, role) -> bool:
@@ -439,6 +441,10 @@ async def removeuser_command(update: Update, context: ContextTypes.DEFAULT_TYPE)
         target_id=target_id,
     )
     await _reply(update, f"🗑️ `{target_id}` dihapus.")
+    if record["is_active"]:
+        from .manager import manager
+
+        await manager.refresh_user_menu(target_id)
 
 
 async def logs_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -459,15 +465,47 @@ async def logs_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     await _reply(update, "\n".join(lines))
 
 
-# Every callback_data value the keyboard can emit. Kept beside the dispatcher so
-# a button with no branch is a test failure, not a dead tap.
-CALLBACK_COMMANDS = {"whoami": whoami, "help": help_command, "devices": devices_command,
-                     "users": users_command}
+CALLBACK_COMMANDS = {
+    "whoami": whoami,
+    "help": help_command,
+    "devices": devices_command,
+    "status": status_command,
+    "users": users_command,
+}
 
 
-def handled_callbacks() -> set[str]:
-    """Callback data values the dispatcher understands (used by tests)."""
-    return set(CALLBACK_COMMANDS) | {"on:", "off:"}
+async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    message = update.effective_message
+    if message is None or not message.text:
+        return
+    _, actions = _main_menu(_principal(context))
+    action = actions.get(message.text)
+    if isinstance(action, list):
+        rows = []
+        descriptions = []
+        for device in action:
+            name = device["name"]
+            suffix = f" · {name}" if len(action) > 1 else ""
+            if description := device.get("description"):
+                descriptions.append(f"{name}: {description}" if suffix else description)
+            rows.append([
+                InlineKeyboardButton(f"{_msg(key)}{suffix}", callback_data=f"{operation}:{name}")
+                for operation, key in (("on", "btn.turn_on"), ("off", "btn.turn_off"))
+                if device["access"][f"can_{operation}"]
+            ])
+        detail = "\n\n".join(descriptions) or "Pilih tombol di bawah untuk mengontrol perangkat ini."
+        text = f"{message.text}\n\n{detail}"
+        if len(text) > 4096:
+            text = text[:4095] + "…"
+        await _reply(update, text, reply_markup=InlineKeyboardMarkup(rows))
+    elif action == "monitoring":
+        keyboard = InlineKeyboardMarkup([
+            [InlineKeyboardButton("📊 Status Perangkat", callback_data="status")],
+            [InlineKeyboardButton("📱 Daftar Perangkat", callback_data="devices")],
+        ])
+        await _reply(update, _msg("menu.monitoring"), reply_markup=keyboard)
+    elif action in CALLBACK_COMMANDS:
+        await CALLBACK_COMMANDS[action](update, context)
 
 
 async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -491,7 +529,7 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 def register(application) -> None:
     """Attach every handler to an Application."""
-    from telegram.ext import CallbackQueryHandler, CommandHandler
+    from telegram.ext import CallbackQueryHandler, CommandHandler, MessageHandler, filters
 
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("help", help_command))
@@ -505,6 +543,7 @@ def register(application) -> None:
     application.add_handler(CommandHandler("removeuser", removeuser_command))
     application.add_handler(CommandHandler("logs", logs_command))
     application.add_handler(CallbackQueryHandler(callback))
+    application.add_handler(MessageHandler(filters.UpdateType.MESSAGE & filters.TEXT & ~filters.COMMAND, menu_text))
 
 
 def _unused(_: Any) -> None:  # pragma: no cover - keeps typing honest

@@ -18,7 +18,7 @@
 
 	async function logout() {
 		await auth.logout();
-		toast.success('Berhasil keluar');
+		toast.success('Signed out');
 		await goto('/login', { replaceState: true });
 	}
 </script>
@@ -26,7 +26,7 @@
 <DropdownMenu>
 	<DropdownMenuTrigger>
 		{#snippet child({ props })}
-			<Button variant="ghost" size="icon" aria-label="Akun" {...props}>
+			<Button variant="ghost" size="icon" aria-label="Account" {...props}>
 				<UserRound class="size-4" />
 			</Button>
 		{/snippet}
@@ -37,11 +37,11 @@
 			<div class="text-xs text-muted-foreground">{auth.me?.role?.name ?? '-'}</div>
 		</DropdownMenuLabel>
 		<DropdownMenuSeparator />
-		<DropdownMenuItem onclick={() => (passwordOpen = true)}>Ubah password</DropdownMenuItem>
+		<DropdownMenuItem onclick={() => (passwordOpen = true)}>Change password</DropdownMenuItem>
 		<DropdownMenuSeparator />
 		<DropdownMenuItem onclick={logout}>
 			<LogOut class="size-4" />
-			Keluar
+			Sign out
 		</DropdownMenuItem>
 	</DropdownMenuContent>
 </DropdownMenu>

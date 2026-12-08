@@ -23,10 +23,40 @@ const CATEGORY_LABELS: Record<string, string> = {
 	housekeeping: 'Housekeeping',
 	backup: 'Backup',
 	tuya: 'Tuya',
-	security: 'Keamanan',
+	security: 'Security',
 	maintenance: 'Maintenance',
-	ui: 'Tampilan',
-	system: 'Sistem'
+	ui: 'Appearance',
+	system: 'System'
+};
+
+const FIELD_LABELS: Record<string, string> = {
+	'telegram.enabled': 'Enable Telegram bots',
+	'monitoring.power_interval_minutes': 'Power logging interval (minutes)',
+	'monitoring.cache_ttl_seconds': 'Status cache lifetime (seconds)',
+	'monitoring.error_ttl_seconds': 'Error cache lifetime (seconds)',
+	'monitoring.warm_interval_seconds': 'Status refresh interval (seconds)',
+	'housekeeping.interval_hours': 'Cleanup interval (hours)',
+	'housekeeping.log_retention_days': 'Device log retention (days)',
+	'housekeeping.audit_retention_days': 'Audit log retention (days)',
+	'backup.auto_enabled': 'Enable automatic backups',
+	'backup.interval_hours': 'Backup interval (hours)',
+	'backup.retention_days': 'Backup retention (days)',
+	'tuya.call_timeout_seconds': 'Device request timeout (seconds)',
+	'tuya.threads': 'Device I/O threads',
+	'tuya.scan_timeout_seconds': 'LAN scan timeout (seconds)',
+	'security.session_ttl_hours': 'Session lifetime (hours)',
+	'security.session_idle_minutes': 'Session idle timeout (minutes)',
+	'security.cookie_secure': 'Require HTTPS for session cookies',
+	'security.login_max_attempts': 'Failed login limit per user',
+	'security.login_ip_max_attempts': 'Failed login limit per IP address',
+	'security.login_window_seconds': 'Login attempt window (seconds)',
+	'security.rate_limit_window_seconds': 'Rate limit window (seconds)',
+	'maintenance.auto_off_minutes': 'Maintenance timeout (minutes)',
+	'ui.title': 'Dashboard title',
+	'ui.theme': 'Theme',
+	'ui.power_chart_default_range': 'Default power chart range',
+	'system.schema_version': 'Schema version',
+	'system.data_dir': 'Data directory'
 };
 
 export function categoryLabel(category: string): string {
@@ -48,6 +78,8 @@ export const settingsForm = {
 	fromSchema(schema: SettingsSchemaEntry[], values: Record<string, unknown>): SettingsForm {
 		const fields = schema.map<SettingField>((entry) => ({
 			...entry,
+			label: FIELD_LABELS[entry.key] ?? entry.label,
+			help: entry.key === 'telegram.enabled' ? 'Controls all Telegram bots. Manage individual tokens on the Bots page.' : entry.help,
 			value: values[entry.key] ?? entry.default
 		}));
 
@@ -109,26 +141,26 @@ export const settingsForm = {
 
 					if (field.type === 'int' || field.type === 'float') {
 						if (typeof field.value !== 'number' || Number.isNaN(field.value)) {
-							errors.push({ key: field.key, message: 'Harus angka' });
+							errors.push({ key: field.key, message: 'Must be a number' });
 							continue;
 						}
 						if (field.type === 'int' && !Number.isInteger(field.value)) {
-							errors.push({ key: field.key, message: 'Harus bilangan bulat' });
+							errors.push({ key: field.key, message: 'Must be a whole number' });
 							continue;
 						}
 						if (field.minimum !== null && field.value < field.minimum) {
-							errors.push({ key: field.key, message: `Minimal ${field.minimum}` });
+							errors.push({ key: field.key, message: `Minimum ${field.minimum}` });
 							continue;
 						}
 						if (field.maximum !== null && field.value > field.maximum) {
-							errors.push({ key: field.key, message: `Maksimal ${field.maximum}` });
+							errors.push({ key: field.key, message: `Maximum ${field.maximum}` });
 						}
 					}
 
 					if (field.type === 'enum' && !field.choices.includes(String(field.value))) {
 						errors.push({
 							key: field.key,
-							message: `Pilih salah satu: ${field.choices.join(', ')}`
+							message: `Choose one: ${field.choices.join(', ')}`
 						});
 					}
 				}

@@ -11,23 +11,23 @@ export type BotMessage = {
 export function groupByCategory(messages: BotMessage[]): Record<string, BotMessage[]> {
 	const grouped: Record<string, BotMessage[]> = {};
 	for (const message of messages) {
-		const group = message.key.split('.')[0] ?? 'lain';
+		const group = message.key.split('.')[0] ?? 'other';
 		(grouped[group] ??= []).push(message);
 	}
 	return grouped;
 }
 
 const LABELS: Record<string, string> = {
-	menu: 'Label menu',
-	btn: 'Label tombol',
-	start: 'Sapaan',
-	account: 'Akun',
-	help: 'Bantuan',
-	users: 'Daftar user',
-	device: 'Perangkat',
-	deny: 'Penolakan',
-	control: 'Hasil kontrol',
-	notify: 'Notifikasi otomatis'
+	menu: 'Menu labels',
+	btn: 'Button labels',
+	start: 'Greetings',
+	account: 'Account',
+	help: 'Help',
+	users: 'User list',
+	device: 'Device',
+	deny: 'Access denied',
+	control: 'Control results',
+	notify: 'Automated notifications'
 };
 
 export function categoryLabel(group: string): string {

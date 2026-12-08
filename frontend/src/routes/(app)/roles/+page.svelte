@@ -40,7 +40,7 @@
 			roles = roleList.roles;
 			catalog = catalogData;
 		} catch (failure) {
-			error = failure instanceof ApiError ? failure.detail : 'Gagal memuat role.';
+			error = failure instanceof ApiError ? failure.detail : 'Could not load roles.';
 		} finally {
 			loading = false;
 		}
@@ -66,24 +66,24 @@
 				description: description.trim() || null,
 				permissions: selected
 			});
-			toast.success('Role dibuat');
+			toast.success('Role created');
 			dialogOpen = false;
 			await load();
 		} catch (failure) {
-			formError = failure instanceof ApiError ? failure.detail : 'Gagal membuat role';
+			formError = failure instanceof ApiError ? failure.detail : 'Could not create the role';
 		} finally {
 			saving = false;
 		}
 	}
 
 	async function remove(role: Role) {
-		if (!confirm(`Hapus role "${role.name}"?`)) return;
+		if (!confirm(`Delete role "${role.name}"?`)) return;
 		try {
 			await rolesApi.remove(role.id);
-			toast.success('Role dihapus');
+			toast.success('Role deleted');
 			await load();
 		} catch (failure) {
-			toast.error(failure instanceof ApiError ? failure.detail : 'Gagal menghapus role');
+			toast.error(failure instanceof ApiError ? failure.detail : 'Could not delete the role');
 		}
 	}
 
@@ -95,18 +95,18 @@
 		<div>
 			<h1 class="text-xl font-semibold">Roles</h1>
 			<p class="text-sm text-muted-foreground">
-				Role dipakai bersama oleh akun web dan user Telegram.
+				Roles are shared by web accounts and Telegram users.
 			</p>
 		</div>
 		{#if canManage}
-			<Button onclick={openCreate}><Plus class="size-4" />Tambah role</Button>
+			<Button onclick={openCreate}><Plus class="size-4" />Add role</Button>
 		{/if}
 	</div>
 
 	{#if error}
 		<div class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
 			{error}
-			<Button variant="link" size="sm" onclick={load}>Coba lagi</Button>
+			<Button variant="link" size="sm" onclick={load}>Try again</Button>
 		</div>
 	{:else if loading}
 		<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -127,16 +127,16 @@
 							<p class="mt-1 font-mono text-xs text-muted-foreground">{role.slug}</p>
 						</div>
 						{#if role.is_protected}
-							<Badge variant="outline">terlindungi</Badge>
+							<Badge variant="outline">Protected</Badge>
 						{/if}
 					</CardHeader>
 					<CardContent class="space-y-3 text-sm">
 						<p class="text-muted-foreground">
-							{role.permissions.length} permission · {role.user_count} pemakai
+							{role.permissions.length} permission · {role.user_count} users
 						</p>
 						<div class="flex gap-2">
 							<Button size="sm" variant="outline" href="/roles/{role.id}">
-								{canManage ? 'Ubah izin' : 'Lihat izin'}
+								{canManage ? 'Edit permissions' : 'View permissions'}
 							</Button>
 							{#if canManage && !role.is_protected}
 								<Button size="sm" variant="ghost" onclick={() => remove(role)}>
@@ -158,8 +158,8 @@
 			onsubmit={create}
 		>
 			<div>
-				<h2 class="text-lg font-semibold">Tambah role</h2>
-				<p class="text-sm text-muted-foreground">Pilih izin yang boleh diberikan.</p>
+				<h2 class="text-lg font-semibold">Add role</h2>
+				<p class="text-sm text-muted-foreground">Select the permissions this role should have.</p>
 			</div>
 
 			<div class="grid gap-3 sm:grid-cols-2">
@@ -173,7 +173,7 @@
 					/>
 				</label>
 				<label class="space-y-1 text-sm">
-					<span class="font-medium">Nama</span>
+					<span class="font-medium">Name</span>
 					<input
 						class="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
 						bind:value={name}
@@ -196,8 +196,8 @@
 			{/if}
 
 			<div class="flex justify-end gap-2">
-				<Button type="button" variant="outline" onclick={() => (dialogOpen = false)}>Batal</Button>
-				<Button type="submit" disabled={saving}>{saving ? 'Menyimpan…' : 'Simpan'}</Button>
+				<Button type="button" variant="outline" onclick={() => (dialogOpen = false)}>Cancel</Button>
+				<Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
 			</div>
 		</form>
 	</div>

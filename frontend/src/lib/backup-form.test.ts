@@ -26,9 +26,9 @@ describe('backupForm.restore', () => {
 	it('refuses a file over 200 MB before uploading', () => {
 		const form = backupForm.restore();
 		const oversized = { size: 201 * 1024 * 1024 } as File;
-		expect(form.setFile(oversized)).toBe('Ukuran file maksimal 200 MB');
+		expect(form.setFile(oversized)).toBe('Maximum file size is 200 MB');
 		expect(form.file).toBeNull();
-		expect(form.error).toBe('Ukuran file maksimal 200 MB');
+		expect(form.error).toBe('Maximum file size is 200 MB');
 	});
 
 	it('accepts a file at the limit', () => {

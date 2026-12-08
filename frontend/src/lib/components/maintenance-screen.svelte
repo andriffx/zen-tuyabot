@@ -36,10 +36,9 @@
 <div class="flex min-h-svh items-center justify-center p-6">
 	<Card class="w-full max-w-md">
 		<CardHeader>
-			<CardTitle>Sistem dalam maintenance</CardTitle>
+			<CardTitle>Maintenance mode</CardTitle>
 			<CardDescription>
-				Dashboard sementara tidak melayani permintaan. Operator dapat mengakhiri maintenance dari
-				halaman System setelah masuk.
+				The dashboard is temporarily unavailable. An authorized user can sign in and end maintenance from the System page.
 			</CardDescription>
 		</CardHeader>
 		<CardContent class="flex gap-2">

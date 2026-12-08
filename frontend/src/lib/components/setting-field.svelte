@@ -45,7 +45,7 @@
 			jsonError = null;
 			onChange(field.key, JSON.parse(text));
 		} catch {
-			jsonError = 'JSON tidak valid';
+			jsonError = 'Invalid JSON';
 		}
 	}
 </script>
@@ -54,12 +54,12 @@
 	<div class="flex flex-wrap items-center gap-2">
 		<Label for="setting-{field.key}" class="text-sm">{field.label}</Label>
 		{#if field.apply === 'telegram_restart'}
-			<Badge variant="outline" class="text-[10px]">restart bot</Badge>
+			<Badge variant="warning" class="text-[10px]">Restarts bots</Badge>
 		{:else}
-			<Badge variant="secondary" class="text-[10px]">langsung</Badge>
+			<Badge variant="secondary" class="text-[10px]">Applies immediately</Badge>
 		{/if}
 		{#if field.read_only}
-			<Badge variant="outline" class="text-[10px]">khusus sistem</Badge>
+			<Badge variant="outline" class="text-[10px]">System only</Badge>
 		{/if}
 	</div>
 
@@ -67,7 +67,7 @@
 		<Input
 			id="setting-{field.key}"
 			type="password"
-			placeholder={hasSecret ? 'sudah diisi — kosongkan untuk mempertahankan' : 'belum diisi'}
+			placeholder={hasSecret ? 'Already set. Leave blank to keep it.' : 'Not set'}
 			value={typeof localValue === 'string' ? localValue : ''}
 			oninput={(event) => {
 				const next = (event.currentTarget as HTMLInputElement).value;
@@ -87,7 +87,7 @@
 				}}
 				{disabled}
 			/>
-			<span class="text-xs text-muted-foreground">{localValue ? 'aktif' : 'nonaktif'}</span>
+			<span class="text-xs text-muted-foreground">{localValue ? 'Active' : 'Inactive'}</span>
 		</div>
 	{:else if field.type === 'int' || field.type === 'float'}
 		<Input
@@ -118,7 +118,7 @@
 			}}
 		>
 			<SelectTrigger id="setting-{field.key}" class="w-full">
-				<SelectValue placeholder="Pilih nilai" />
+				<SelectValue placeholder="Select a value" />
 			</SelectTrigger>
 			<SelectContent>
 				{#each field.choices as choice (choice)}

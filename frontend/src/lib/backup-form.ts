@@ -47,7 +47,7 @@ export const backupForm = {
 
 			setFile(next) {
 				if (next && next.size > MAX_BYTES) {
-					error = 'Ukuran file maksimal 200 MB';
+					error = 'Maximum file size is 200 MB';
 					file = null;
 					return error;
 				}
@@ -84,9 +84,9 @@ export const backupForm = {
 
 /** Indonesian text for the backend's restore failure stages. */
 export const restoreStageText: Record<string, string> = {
-	upload: 'File backup tidak dapat dibaca. Pilih ulang file.',
-	integrity: 'File backup rusak atau bukan database yang valid.',
-	schema: 'Struktur file tidak dikenali sebagai database Zen Tuyabot.',
-	version: 'Backup berasal dari versi aplikasi yang lebih baru. Perbarui aplikasi dulu.',
-	swap: 'Gagal menukar database. Database lama tetap utuh.'
+	upload: 'Could not read the backup file. Select the file again.',
+	integrity: 'The backup is corrupt or is not a valid database.',
+	schema: 'The file is not a recognized Zen Tuyabot database.',
+	version: 'This backup was created by a newer version. Update the app before restoring it.',
+	swap: 'Could not replace the database. The existing database is intact.'
 };

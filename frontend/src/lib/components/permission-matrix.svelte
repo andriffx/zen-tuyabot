@@ -73,10 +73,10 @@
 							? 'opacity-60'
 							: 'cursor-pointer'}"
 						title={locked
-							? 'Izin inti role terlindungi'
+							? 'Required permission for this protected role'
 							: grantable
 								? permission.key
-								: 'Anda tidak memiliki izin ini'}
+								: 'You do not have this permission'}
 					>
 						<Checkbox
 							checked={selected.includes(permission.key)}
@@ -99,12 +99,12 @@
 	{/each}
 
 	{#if groups.length === 0}
-		<p class="text-sm text-muted-foreground">Katalog permission tidak tersedia.</p>
+		<p class="text-sm text-muted-foreground">The permission catalog is unavailable.</p>
 	{/if}
 
 	{#if editable.length < groups.flatMap((group) => group.permissions).length}
 		<Badge variant="outline" class="text-xs">
-			Hanya izin yang Anda miliki yang bisa diberikan
+			You can grant only permissions you have
 		</Badge>
 	{/if}
 </div>

@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 
 from ...access import permissions as perm_catalog
 from ...access import roles as roles_module
 from ...storage.repos import audit, roles, telegram_users
+from ...telegram.manager import manager
 from ..deps import Principal, request_id, require
 
 router = APIRouter(prefix="/api/telegram-users", tags=["telegram-users"])
@@ -31,6 +32,10 @@ def _target_guard(principal: Principal, record: dict) -> None:
         raise HTTPException(status_code=403, detail="Tidak boleh mengubah user dengan izin melebihi izin Anda")
 
 
+def _active_role(record: dict | None) -> int | None:
+    return record["role_id"] if record and record["is_active"] else None
+
+
 @router.get("")
 async def list_users(principal: Principal = Depends(require("manage_users"))) -> dict[str, Any]:
     rows = telegram_users.list_all()
@@ -43,6 +48,7 @@ async def list_users(principal: Principal = Depends(require("manage_users"))) ->
 async def create_user(
     payload: dict[str, Any],
     request: Request,
+    background_tasks: BackgroundTasks,
     principal: Principal = Depends(require("manage_users")),
 ) -> dict[str, Any]:
     telegram_id = payload.get("telegram_id")
@@ -51,6 +57,7 @@ async def create_user(
             status_code=422, detail={"errors": [{"key": "telegram_id", "message": "harus angka"}]}
         )
     role = _role_checked(principal, payload.get("role_id"))
+    previous = telegram_users.get(telegram_id)
 
     try:
         telegram_users.upsert(
@@ -69,7 +76,10 @@ async def create_user(
         ip=request.client.host if request.client else None,
         request_id=request_id(request),
     )
-    return telegram_users.get(telegram_id) or {}
+    updated = telegram_users.get(telegram_id)
+    if _active_role(previous) != _active_role(updated):
+        background_tasks.add_task(manager.refresh_user_menu, telegram_id)
+    return updated or {}
 
 
 @router.patch("/{telegram_id}")
@@ -77,6 +87,7 @@ async def update_user(
     telegram_id: int,
     payload: dict[str, Any],
     request: Request,
+    background_tasks: BackgroundTasks,
     principal: Principal = Depends(require("manage_users")),
 ) -> dict[str, Any]:
     record = telegram_users.get(telegram_id)
@@ -114,13 +125,17 @@ async def update_user(
         ip=request.client.host if request.client else None,
         request_id=request_id(request),
     )
-    return telegram_users.get(telegram_id) or {}
+    updated = telegram_users.get(telegram_id)
+    if _active_role(record) != _active_role(updated):
+        background_tasks.add_task(manager.refresh_user_menu, telegram_id)
+    return updated or {}
 
 
 @router.delete("/{telegram_id}")
 async def delete_user(
     telegram_id: int,
     request: Request,
+    background_tasks: BackgroundTasks,
     principal: Principal = Depends(require("manage_users")),
 ) -> dict[str, Any]:
     record = telegram_users.get(telegram_id)
@@ -135,4 +150,6 @@ async def delete_user(
         ip=request.client.host if request.client else None,
         request_id=request_id(request),
     )
+    if record["is_active"]:
+        background_tasks.add_task(manager.refresh_user_menu, telegram_id)
     return {"deleted": True}

@@ -83,7 +83,7 @@ async def restore_backup(
     if confirm.strip().upper() != "RESTORE":
         raise HTTPException(status_code=422, detail="Ketik RESTORE untuk konfirmasi")
 
-    maintenance_service.enable(reason="restore database")
+    maintenance_service.enable(reason="restore database", restoring=True)
 
     suffix = Path(file.filename or "upload.db").suffix or ".db"
     temp_dir = Path(tempfile.mkdtemp(prefix="tuyabot-restore-"))

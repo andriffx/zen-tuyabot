@@ -11,39 +11,39 @@
 		logsApi.activities(query);
 
 	const columns = [
-		{ key: 'created_at', label: 'Waktu', class: 'whitespace-nowrap text-xs' },
-		{ key: 'device_label', label: 'Perangkat' },
+		{ key: 'created_at', label: 'Time', class: 'whitespace-nowrap text-xs' },
+		{ key: 'device_label', label: 'Device' },
 		{ key: 'actor', label: 'Aktor' },
-		{ key: 'action', label: 'Aksi' },
+		{ key: 'action', label: 'Action' },
 		{ key: 'status', label: 'Status' },
-		{ key: 'message', label: 'Pesan', class: 'text-xs text-muted-foreground' }
+		{ key: 'message', label: 'Message', class: 'text-xs text-muted-foreground' }
 	];
 
 	const actorLabel: Record<string, string> = {
 		ui: 'Dashboard',
 		bot: 'Bot',
 		api: 'API',
-		system: 'Sistem'
+		system: 'System'
 	};
 </script>
 
 <div class="space-y-4">
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<div>
-			<h1 class="text-xl font-semibold">Log Aktivitas</h1>
-			<p class="text-sm text-muted-foreground">Setiap kontrol perangkat, dari dashboard atau bot.</p>
+			<h1 class="text-xl font-semibold">Activity Logs</h1>
+			<p class="text-sm text-muted-foreground">Device control activity from the dashboard and Telegram.</p>
 		</div>
 		<DeviceFilter bind:value={deviceId} />
 	</div>
 
-	<LogTable {fetcher} {columns} bind:deviceId emptyText="Belum ada aktivitas kontrol.">
+	<LogTable {fetcher} {columns} bind:deviceId emptyText="No device control activity yet.">
 		{#snippet renderCell({ row, column })}
 			{#if column === 'created_at'}
 				{format.dateTime(row.created_at as string)}
 			{:else if column === 'actor'}
 				{actorLabel[String(row.actor)] ?? String(row.actor)}
 			{:else if column === 'status'}
-				<Badge variant={row.status === 'success' ? 'secondary' : 'destructive'}>
+				<Badge variant={row.status === 'success' ? 'success' : 'destructive'}>
 					{String(row.status)}
 				</Badge>
 			{:else if column === 'device_label'}

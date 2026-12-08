@@ -14,26 +14,26 @@
 		logsApi.power(query);
 
 	const columns = [
-		{ key: 'created_at', label: 'Waktu', class: 'whitespace-nowrap text-xs' },
-		{ key: 'device_label', label: 'Perangkat' },
-		{ key: 'power_w', label: 'Daya', class: 'text-right font-mono' },
-		{ key: 'voltage_v', label: 'Tegangan', class: 'text-right font-mono' },
-		{ key: 'current_a', label: 'Arus', class: 'text-right font-mono' },
-		{ key: 'switch_state', label: 'Saklar' },
-		{ key: 'source', label: 'Sumber', class: 'text-xs' }
+		{ key: 'created_at', label: 'Time', class: 'whitespace-nowrap text-xs' },
+		{ key: 'device_label', label: 'Device' },
+		{ key: 'power_w', label: 'Power', class: 'text-right font-mono' },
+		{ key: 'voltage_v', label: 'Voltage', class: 'text-right font-mono' },
+		{ key: 'current_a', label: 'Current', class: 'text-right font-mono' },
+		{ key: 'switch_state', label: 'Switch' },
+		{ key: 'source', label: 'Source', class: 'text-xs' }
 	];
 </script>
 
 <div class="space-y-4">
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<div>
-			<h1 class="text-xl font-semibold">Log Daya</h1>
-			<p class="text-sm text-muted-foreground">Riwayat konsumsi daya yang dicatat scheduler.</p>
+			<h1 class="text-xl font-semibold">Power Logs</h1>
+			<p class="text-sm text-muted-foreground">Power readings recorded by the scheduler.</p>
 		</div>
 		<DeviceFilter bind:value={deviceId} />
 	</div>
 
-	<LogTable {fetcher} {columns} bind:deviceId emptyText="Belum ada log daya. Scheduler mencatat setiap beberapa menit.">
+	<LogTable {fetcher} {columns} bind:deviceId emptyText="No power logs yet. Readings are recorded on a schedule.">
 		{#snippet renderCell({ row, column })}
 			{#if column === 'created_at'}
 				{format.dateTime(row.created_at as string)}
@@ -44,7 +44,7 @@
 			{:else if column === 'current_a'}
 				{format.amps(row.current_a as number)}
 			{:else if column === 'switch_state'}
-				{row.switch_state === 1 ? 'NYALA' : row.switch_state === 0 ? 'MATI' : '-'}
+				{row.switch_state === 1 ? 'ON' : row.switch_state === 0 ? 'OFF' : '-'}
 			{:else}
 				{String(row[column] ?? '-')}
 			{/if}

@@ -11,6 +11,7 @@
 	} from '#lib/components/ui/dialog';
 	import { Input } from '#lib/components/ui/input';
 	import { Label } from '#lib/components/ui/label';
+	import { Textarea } from '#lib/components/ui/textarea';
 	import DpsEditor from '#lib/components/dps-editor.svelte';
 	import {
 		Select,
@@ -48,9 +49,17 @@
 	// render a label for a value it has not mounted yet.
 	const typeOptions = $derived(templates?.types ?? ['plug', 'bulb', 'switch', 'sensor']);
 	const typeItems = $derived(typeOptions.map((option) => ({ value: option, label: option })));
+	const defaultTelegramIcons: Record<string, string> = {
+		plug: '🔌',
+		bulb: '💡',
+		switch: '🔘',
+		sensor: '📡'
+	};
 
 	let name = $state('');
 	let label = $state('');
+	let telegramIcon = $state('');
+	let description = $state('');
 	let tuyaId = $state('');
 	let localKey = $state('');
 	let ip = $state('');
@@ -58,32 +67,39 @@
 	let type = $state('plug');
 	let dps = $state<Record<string, number>>({});
 	let features = $state<Record<string, boolean>>({});
+	let watchdogRoleIds = $state<number[] | null>(null);
 	let accessRoles = $state<number[]>([]);
 	let fieldErrors = $state<Record<string, string>>({});
 	let formError = $state<string | null>(null);
-	let saving = $state(false);
+	let pending = $state<'saving' | 'testing' | null>(null);
 
 	$effect(() => {
 		if (!open) return;
 		if (device) {
 			name = device.name;
 			label = device.label;
+			telegramIcon = device.telegram_icon ?? '';
+			description = device.description ?? '';
 			ip = device.ip ?? '';
 			version = String(device.version);
 			type = device.type;
 			dps = { ...device.dps };
 			features = { ...device.features };
+			watchdogRoleIds = device.watchdog_role_ids ? [...device.watchdog_role_ids] : null;
 			accessRoles = [...device.access_roles];
 			tuyaId = '';
 			localKey = '';
 		} else {
 			name = '';
 			label = '';
+			telegramIcon = '';
+			description = '';
 			ip = prefill?.ip ?? '';
 			version = prefill?.version ? String(prefill.version) : '3.5';
 			type = 'plug';
 			dps = { ...(templates?.templates.plug ?? {}) };
 			features = {};
+			watchdogRoleIds = null;
 			accessRoles = [];
 			tuyaId = prefill?.tuya_id ?? '';
 			localKey = '';
@@ -96,20 +112,24 @@
 		features = { ...features, [key]: !features[key] };
 	}
 
-	function toggleRole(roleId: number) {
-		accessRoles = accessRoles.includes(roleId)
-			? accessRoles.filter((id) => id !== roleId)
-			: [...accessRoles, roleId];
+	function toggleWatchdogRole(roleId: number, checked: boolean) {
+		if (watchdogRoleIds === null) return;
+		watchdogRoleIds = checked
+			? [...watchdogRoleIds, roleId]
+			: watchdogRoleIds.filter((id) => id !== roleId);
 	}
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
+		if (pending) return;
 		fieldErrors = {};
 		formError = null;
 
 		const payload: DeviceFormPayload = {
 			name: name.trim() || undefined,
 			label: label.trim() || undefined,
+			telegram_icon: telegramIcon.trim() || null,
+			description: description.trim() || null,
 			tuya_id: tuyaId.trim() || undefined,
 			local_key: localKey.trim() || undefined,
 			ip: ip.trim() || undefined,
@@ -119,6 +139,9 @@
 			features,
 			access_roles: accessRoles
 		};
+		if (roles.length && JSON.stringify(watchdogRoleIds) !== JSON.stringify(device?.watchdog_role_ids ?? null)) {
+			payload.watchdog_role_ids = watchdogRoleIds?.filter((id) => roles.some((role) => role.id === id)) ?? null;
+		}
 
 		const errors = devices.validation(payload, { editing });
 		if (errors.length) {
@@ -126,17 +149,25 @@
 			return;
 		}
 
-		saving = true;
+		pending = 'saving';
 		try {
 			if (device) {
+				const id = device.id;
 				const body = { ...payload };
 				if (!body.local_key) delete body.local_key;
 				delete body.name; // the slug is immutable once created
-				await devicesApi.update(device.id, body);
-				toast.success('Perangkat diperbarui');
+				await devicesApi.update(id, body);
+				pending = 'testing';
+				try {
+					const connection = await devicesApi.test(id);
+					if (connection.success) toast.success('Settings saved. The device responded.');
+					else toast.warning('Settings saved. The device did not respond.');
+				} catch {
+					toast.warning('Settings saved. Could not run the connection test.');
+				}
 			} else {
 				await devicesApi.create(payload);
-				toast.success('Perangkat ditambahkan');
+				toast.success('Device added');
 			}
 			open = false;
 			onSaved();
@@ -145,35 +176,71 @@
 				formError = error.detail;
 				for (const field of error.fieldErrors) fieldErrors[field.key] = field.message;
 			} else {
-				formError = 'Terjadi kesalahan tak terduga.';
+				formError = 'An unexpected error occurred.';
 			}
 		} finally {
-			saving = false;
+			pending = null;
 		}
 	}
 </script>
 
 <Dialog bind:open>
-	<DialogContent class="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
-		<form onsubmit={submit}>
-			<DialogHeader>
-				<DialogTitle>{editing ? `Ubah ${device?.label}` : 'Tambah device'}</DialogTitle>
+	<DialogContent class="flex max-h-[90svh] flex-col overflow-hidden p-0 sm:max-w-2xl">
+		<form class="flex min-h-0 flex-col" onsubmit={submit}>
+			<DialogHeader class="shrink-0 border-b py-4 pr-12 pl-4">
+				<DialogTitle>{editing ? `Edit ${device?.label}` : 'Add device'}</DialogTitle>
 				<DialogDescription>
 					{editing
-						? 'Kosongkan local key bila tidak ingin mengubahnya.'
-						: 'Data diambil dari perangkat atau hasil scan LAN.'}
+						? 'Leave the local key blank to keep the current key.'
+						: 'Use the device details or the results of a LAN scan.'}
 				</DialogDescription>
 			</DialogHeader>
 
-			<div class="grid gap-4 py-4 sm:grid-cols-2">
+			<div class="grid min-h-0 gap-4 overflow-y-auto overscroll-contain p-4 sm:grid-cols-2">
 				<div class="space-y-1">
-					<Label for="dev-name">Nama (slug)</Label>
+					<Label for="dev-name">Name (slug)</Label>
 					<Input id="dev-name" bind:value={name} disabled={editing} placeholder="pompa" />
 					{#if fieldErrors.name}<p class="text-xs text-destructive">{fieldErrors.name}</p>{/if}
 				</div>
 				<div class="space-y-1">
 					<Label for="dev-label">Label</Label>
 					<Input id="dev-label" bind:value={label} placeholder="Pompa Air" />
+				</div>
+
+				<div class="flex flex-col gap-1 sm:col-span-2">
+					<Label for="dev-telegram-icon">Emoji Telegram</Label>
+					<Input
+						id="dev-telegram-icon"
+						bind:value={telegramIcon}
+						placeholder={defaultTelegramIcons[type] ?? '🔌'}
+						aria-describedby="dev-telegram-icon-hint"
+						aria-invalid={Boolean(fieldErrors.telegram_icon)}
+						class="w-32"
+					/>
+					<p
+						id="dev-telegram-icon-hint"
+						class={fieldErrors.telegram_icon ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}
+					>
+						{fieldErrors.telegram_icon ?? 'Enter an emoji or leave this blank to use the default.'}
+					</p>
+				</div>
+
+				<div class="space-y-1 sm:col-span-2">
+					<Label for="dev-description">Description (optional)</Label>
+					<Textarea
+						id="dev-description"
+						bind:value={description}
+						maxlength={300}
+						placeholder="Pump used to fill the water tank"
+						aria-describedby="dev-description-hint"
+						aria-invalid={Boolean(fieldErrors.description)}
+					/>
+					<p
+						id="dev-description-hint"
+						class={fieldErrors.description ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}
+					>
+						{fieldErrors.description ?? 'Shown above the device controls in Telegram. Up to 300 characters.'}
+					</p>
 				</div>
 
 				{#if !editing}
@@ -190,7 +257,7 @@
 						id="dev-key"
 						type="password"
 						bind:value={localKey}
-						placeholder={editing ? 'biarkan kosong untuk mempertahankan' : ''}
+						placeholder={editing ? 'Leave blank to keep the current key' : ''}
 					/>
 					{#if fieldErrors.local_key}<p class="text-xs text-destructive">{fieldErrors.local_key}</p>{/if}
 				</div>
@@ -200,13 +267,13 @@
 					<Input id="dev-ip" bind:value={ip} placeholder="192.168.1.50" />
 				</div>
 				<div class="space-y-1">
-					<Label for="dev-ver">Versi protokol</Label>
+					<Label for="dev-ver">Protocol version</Label>
 					<Input id="dev-ver" bind:value={version} placeholder="3.5" />
 					{#if fieldErrors.version}<p class="text-xs text-destructive">{fieldErrors.version}</p>{/if}
 				</div>
 
 				<div class="space-y-1 sm:col-span-2">
-					<Label for="dev-type">Tipe</Label>
+					<Label for="dev-type">Type</Label>
 					<Select
 						type="single"
 						items={typeItems}
@@ -218,7 +285,7 @@
 						}}
 					>
 						<SelectTrigger id="dev-type" class="w-full">
-							<SelectValue placeholder="Pilih tipe" />
+							<SelectValue placeholder="Select a type" />
 						</SelectTrigger>
 						<SelectContent>
 							{#each typeOptions as option (option)}
@@ -234,7 +301,7 @@
 				</div>
 
 				<div class="space-y-2 sm:col-span-2">
-					<p class="text-sm font-medium">Fitur</p>
+					<p class="text-sm font-medium">Features</p>
 					<div class="flex flex-wrap gap-4">
 						{#each templates?.features ?? ['power_logging', 'watchdog'] as feature (feature)}
 							<label class="flex items-center gap-2 text-sm">
@@ -242,17 +309,52 @@
 									checked={Boolean(features[feature])}
 									onCheckedChange={() => toggleFeature(feature)}
 								/>
-								{feature === 'power_logging' ? 'Catat daya' : 'Watchdog auto-off'}
+								{feature === 'power_logging' ? 'Log power' : 'Auto-off watchdog'}
 							</label>
 						{/each}
 					</div>
 				</div>
 
+				{#if features.watchdog && roles.length}
+					<fieldset class="flex flex-col gap-2 sm:col-span-2">
+						<legend class="mb-2 text-sm font-medium">Watchdog trigger roles</legend>
+						<label class="flex items-center gap-2 text-sm">
+							<Checkbox
+								checked={watchdogRoleIds !== null}
+								onCheckedChange={(checked) => (watchdogRoleIds = checked ? [] : null)}
+							/>
+							Choose trigger roles
+						</label>
+						{#if watchdogRoleIds !== null}
+							<div class="flex flex-wrap gap-4 pl-6">
+								{#each roles as role (role.id)}
+									<label class="flex items-center gap-2 text-sm">
+										<Checkbox
+											checked={watchdogRoleIds.includes(role.id)}
+											onCheckedChange={(checked) => toggleWatchdogRole(role.id, checked)}
+										/>
+										{role.name}
+									</label>
+								{/each}
+							</div>
+							<p class="text-xs text-muted-foreground">
+								Turning the device on starts the watchdog for the selected roles. Leave all roles unchecked to disable the trigger.
+							</p>
+						{:else}
+							<p class="text-xs text-muted-foreground">
+								By default, the watchdog starts for roles that can turn the device on but cannot turn it off.
+							</p>
+						{/if}
+						{#if fieldErrors.watchdog_role_ids}
+							<p class="text-xs text-destructive">{fieldErrors.watchdog_role_ids}</p>
+						{/if}
+					</fieldset>
+				{/if}
+
 				<div class="space-y-1 sm:col-span-2">
-					<p class="text-sm font-medium">Akses role</p>
+					<p class="text-sm font-medium">Role access</p>
 					<p class="text-xs text-muted-foreground">
-						Hak akses per perangkat diatur di halaman Roles: buka role, lalu centang Lihat /
-						Nyalakan / Matikan untuk perangkat ini.
+						Open the role on the Roles page to grant View, Turn on, or Turn off access to this device.
 					</p>
 				</div>
 
@@ -261,9 +363,11 @@
 				{/if}
 			</div>
 
-			<DialogFooter>
-				<Button type="button" variant="outline" onclick={() => (open = false)}>Batal</Button>
-				<Button type="submit" disabled={saving}>{saving ? 'Menyimpan…' : 'Simpan'}</Button>
+			<DialogFooter class="m-0 shrink-0">
+				<Button type="button" variant="outline" onclick={() => (open = false)}>Cancel</Button>
+				<Button type="submit" disabled={pending !== null}>
+					{pending === 'testing' ? 'Testing connection…' : pending === 'saving' ? 'Saving…' : 'Save'}
+				</Button>
 			</DialogFooter>
 		</form>
 	</DialogContent>

@@ -18,11 +18,14 @@ export type Device = {
 	id: number;
 	name: string;
 	label: string;
+	telegram_icon: string | null;
+	description: string | null;
 	type: DeviceType;
 	ip: string | null;
 	version: number;
 	dps: Record<string, number>;
 	features: Record<string, boolean>;
+	watchdog_role_ids: number[] | null;
 	access_roles: number[];
 	is_active: boolean;
 	sort_order: number;

@@ -5,9 +5,9 @@ import { auth } from '#lib/stores/auth.svelte';
 export type ThemeMode = 'light' | 'dark' | 'system';
 
 const labels: Record<ThemeMode, string> = {
-	light: 'Terang',
-	dark: 'Gelap',
-	system: 'Sistem'
+	light: 'Light',
+	dark: 'Dark',
+	system: 'System'
 };
 
 export const theme = {

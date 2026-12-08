@@ -12,6 +12,8 @@ import type {
 export type DevicePayload = {
 	name?: string;
 	label?: string;
+	telegram_icon?: string | null;
+	description?: string | null;
 	tuya_id?: string;
 	local_key?: string;
 	ip?: string | null;
@@ -19,6 +21,7 @@ export type DevicePayload = {
 	type?: string;
 	dps?: Record<string, number>;
 	features?: Record<string, boolean>;
+	watchdog_role_ids?: number[] | null;
 	access_roles?: number[];
 	is_active?: boolean;
 	sort_order?: number;

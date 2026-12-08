@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 
 from ...access import permissions as perm_catalog
 from ...access import roles as roles_module
@@ -13,6 +13,7 @@ from ...access import sessions
 from ...storage.repos import api_keys as api_keys_repo
 from ...storage.repos import audit, role_devices, roles
 from ...storage.repos import devices as devices_repo
+from ...telegram.manager import manager
 from ..deps import Principal, request_id, require
 
 router = APIRouter(prefix="/api/roles", tags=["roles"])
@@ -93,6 +94,7 @@ async def update_role(
     role_id: int,
     payload: dict[str, Any],
     request: Request,
+    background_tasks: BackgroundTasks,
     principal: Principal = Depends(require("manage_users")),
 ) -> dict[str, Any]:
     role = roles.get(role_id)
@@ -129,8 +131,9 @@ async def update_role(
 
     roles.update(role_id, **fields)
 
+    permissions_changed = clean is not None and clean != before["permissions"]
     revoked = 0
-    if clean is not None and clean != before["permissions"]:
+    if permissions_changed:
         # Users keep their role but must re-authenticate so stale permissions die.
         revoked = sessions.revoke_for_role(role_id)
         api_keys_repo.revoke_for_role(role_id)
@@ -151,6 +154,8 @@ async def update_role(
         ip=request.client.host if request.client else None,
         request_id=request_id(request),
     )
+    if permissions_changed:
+        background_tasks.add_task(manager.refresh_role_menus, role_id)
     return after
 
 
@@ -200,6 +205,7 @@ async def set_role_devices(
     role_id: int,
     payload: dict[str, Any],
     request: Request,
+    background_tasks: BackgroundTasks,
     principal: Principal = Depends(require("manage_users")),
 ) -> dict[str, Any]:
     """Replace the role's whole matrix.
@@ -238,6 +244,7 @@ async def set_role_devices(
             "can_off": bool(entry.get("can_off")),
         })
 
+    previous = role_devices.get_for_role(role_id)
     role_devices.set_for_role(role_id, normalized)
     audit.write(
         principal.actor_kind, principal.actor_id, principal.label, "roles.devices",
@@ -245,4 +252,7 @@ async def set_role_devices(
         ip=request.client.host if request.client else None,
         request_id=request_id(request),
     )
-    return {"entries": role_devices.get_for_role(role_id)}
+    updated = role_devices.get_for_role(role_id)
+    if updated != previous:
+        background_tasks.add_task(manager.refresh_role_menus, role_id)
+    return {"entries": updated}

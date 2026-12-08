@@ -40,11 +40,14 @@ def _public_device(device: dict[str, Any]) -> dict[str, Any]:
         "id": device["id"],
         "name": device["name"],
         "label": device["label"],
+        "telegram_icon": device["telegram_icon"],
+        "description": device["description"],
         "type": device["type"],
         "ip": device["ip"],
         "version": device["version"],
         "dps": device["dps"],
         "features": device["features"],
+        "watchdog_role_ids": device["watchdog_role_ids"],
         "access_roles": device["access_roles"],
         "is_active": device["is_active"],
         "sort_order": device["sort_order"],
@@ -62,6 +65,11 @@ def _resolve_visible(principal: Principal, device_id: int) -> dict[str, Any]:
         # 404 for invisible devices so their existence does not leak.
         raise HTTPException(status_code=404, detail="Perangkat tidak ditemukan")
     return device
+
+
+def _check_watchdog_policy_access(principal: Principal, payload: dict[str, Any]) -> None:
+    if "watchdog_role_ids" in payload and "manage_users" not in principal.permissions:
+        raise HTTPException(status_code=403, detail="Tidak berizin mengubah role pemicu watchdog")
 
 
 @router.get("")
@@ -85,6 +93,7 @@ async def create_device(
     request: Request,
     principal: Principal = Depends(require("manage_devices")),
 ) -> dict[str, Any]:
+    _check_watchdog_policy_access(principal, payload)
     try:
         device_id = devices_repo.create(payload)
     except devices_repo.DeviceError as exc:
@@ -107,6 +116,7 @@ async def update_device(
     request: Request,
     principal: Principal = Depends(require("manage_devices")),
 ) -> dict[str, Any]:
+    _check_watchdog_policy_access(principal, payload)
     before = devices_repo.get(device_id)
     if before is None:
         raise HTTPException(status_code=404, detail="Perangkat tidak ditemukan")
@@ -297,16 +307,18 @@ async def test_device(
     if device is None:
         raise HTTPException(status_code=404, detail="Perangkat tidak ditemukan")
 
-    result = await service.run_tuya(controller.controller.test, device)
-    if not result.get("success"):
-        devices_repo.mark_seen(device_id, error=str(result.get("message", "")))
-        return {"success": False, "message": result.get("message", "Perangkat tidak merespons")}
+    result = await state_cache.get_status(device, force=True)
+    error = None if result.get("success") else str(result.get("message") or "Perangkat tidak merespons")
+    devices_repo.mark_seen(device_id, error=error)
+    registry.reload()
+    if error is not None:
+        return {"success": False, "message": error}
 
-    devices_repo.mark_seen(device_id)
+    raw = result.get("raw", {})
     return {
         "success": True,
-        "raw": result.get("raw", {}),
-        "mapped": dps_module.extract(device, result.get("raw", {})),
+        "raw": raw,
+        "mapped": dps_module.extract(device, raw),
         "dps": device["dps"],
     }
 

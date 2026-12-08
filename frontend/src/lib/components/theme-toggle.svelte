@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { mode, setMode } from 'mode-watcher';
 
-type ThemeMode = 'light' | 'dark' | 'system';
 	import { Button } from '#lib/components/ui/button';
 	import {
 		DropdownMenu,
@@ -11,10 +10,12 @@ type ThemeMode = 'light' | 'dark' | 'system';
 	} from '#lib/components/ui/dropdown-menu';
 	import { Moon, Sun, Monitor } from '@lucide/svelte';
 
+	type ThemeMode = 'light' | 'dark' | 'system';
+
 	const options: { value: ThemeMode; label: string; icon: typeof Sun }[] = [
-		{ value: 'light', label: 'Terang', icon: Sun },
-		{ value: 'dark', label: 'Gelap', icon: Moon },
-		{ value: 'system', label: 'Sistem', icon: Monitor }
+		{ value: 'light', label: 'Light', icon: Sun },
+		{ value: 'dark', label: 'Dark', icon: Moon },
+		{ value: 'system', label: 'System', icon: Monitor }
 	];
 
 	const current = $derived(options.find((option) => option.value === mode.current) ?? options[2]);
@@ -23,7 +24,7 @@ type ThemeMode = 'light' | 'dark' | 'system';
 <DropdownMenu>
 	<DropdownMenuTrigger>
 		{#snippet child({ props })}
-			<Button variant="ghost" size="icon" aria-label="Tema" {...props}>
+			<Button variant="ghost" size="icon" aria-label="Theme" {...props}>
 				<current.icon class="size-4" />
 			</Button>
 		{/snippet}
@@ -34,7 +35,7 @@ type ThemeMode = 'light' | 'dark' | 'system';
 				<option.icon class="size-4" />
 				{option.label}
 				{#if option.value === current.value}
-					<span class="ml-auto text-xs text-muted-foreground">aktif</span>
+					<span class="ml-auto text-xs text-muted-foreground">Active</span>
 				{/if}
 			</DropdownMenuItem>
 		{/each}

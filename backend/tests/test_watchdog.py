@@ -104,14 +104,21 @@ def test_cancel_stops_watching(wide_device, tuya_state):
     assert tuya_state["off_calls"] == 0
 
 
-def test_maintenance_prevents_arming(wide_device, tuya_state, ready_db):
-    maintenance_service.enable("uji")
+def test_restore_maintenance_prevents_arming(wide_device, tuya_state, ready_db):
+    maintenance_service.enable("restore database", restoring=True)
     tuya_state["power"] = 10.0
     dog = watchdog_module.Watchdog()
     _run_with(dog, wide_device)
     assert tuya_state["off_calls"] == 0
     assert dog.status() == {}
     maintenance_service.disable()
+
+
+def test_manual_maintenance_keeps_watchdog_running(wide_device, tuya_state):
+    maintenance_service.enable("uji")
+    tuya_state["power"] = 10.0
+    _run_with(watchdog_module.Watchdog(), wide_device)
+    assert tuya_state["off_calls"] == 1
 
 
 def test_should_arm_follows_the_ability_to_switch_off(ready_db):

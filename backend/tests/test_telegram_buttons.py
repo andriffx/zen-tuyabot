@@ -1,15 +1,10 @@
-"""Every inline button must do something.
-
-The menu is generated from the role's rights, so a button that dispatches to
-nothing is worse than a missing one: the user taps it, the spinner stops, and
-nothing happens.
-"""
+"""Telegram menus dispatch to the actions granted by each role."""
 
 import asyncio
 from typing import Any
 
+from tuyabot.storage.repos import bot_messages, role_devices, roles, telegram_users
 from tuyabot.storage.repos import devices as devices_repo
-from tuyabot.storage.repos import role_devices, roles, telegram_users
 from tuyabot.telegram import handlers
 
 
@@ -29,9 +24,12 @@ class FakeQuery:
 class FakeMessage:
     def __init__(self) -> None:
         self.sent: list[str] = []
+        self.text = None
+        self.markup = None
 
     async def reply_text(self, text, **kwargs):
         self.sent.append(text)
+        self.markup = kwargs.get("reply_markup")
 
 
 class FakeUpdate:
@@ -58,32 +56,32 @@ def _setup_role(device_id: int, **rights: bool) -> int:
 
 def _device() -> int:
     return devices_repo.create(
-        {"name": "pompa", "label": "Pompa", "tuya_id": "t1", "local_key": "k", "type": "plug"}
+        {"name": "pompa", "label": "Pompa Air", "tuya_id": "t1", "local_key": "k", "type": "plug"}
     )
 
 
-def test_every_button_the_keyboard_offers_is_dispatched(ready_db):
-    """The keyboard's callback_data values must all be handled."""
+def test_every_main_menu_button_replies(ready_db):
     device_id = _device()
     role_id = _setup_role(device_id, can_view=True, can_on=True, can_off=True)
     telegram_users.upsert(8001, role_id, label="Budi")
     context = FakeContext(8001)
-    principal = context.user_data["principal"]
+    # Dashboard labels can be edited independently, including to the same text.
+    bot_messages.set_text("menu.account", "Profil")
+    bot_messages.set_text("menu.help", "Profil")
+    update = FakeUpdate("", 8001)
+    asyncio.run(handlers.start(update, context))
+    offered = [button.text for row in update.effective_message.markup.keyboard for button in row]
+    assert len(set(offered)) == len(offered) == 5
+    assert "Profil" in offered
 
-    keyboard = handlers._main_keyboard(principal)
-    offered = {
-        button.callback_data
-        for row in keyboard.inline_keyboard
-        for button in row
-    }
+    replies = []
+    for label in offered:
+        tap = FakeUpdate("", 8001)
+        tap.effective_message.text = label
+        asyncio.run(handlers.menu_text(tap, context))
+        replies.append(tap.effective_message.sent[0])
 
-    handled = handlers.handled_callbacks()
-    unhandled = [
-        data
-        for data in offered
-        if data not in handled and not any(data.startswith(prefix) for prefix in handled)
-    ]
-    assert unhandled == [], f"tombol tanpa handler: {sorted(unhandled)}"
+    assert len(set(replies)) == len(offered)
 
 
 def test_tapping_account_replies(ready_db):
@@ -96,6 +94,44 @@ def test_tapping_account_replies(ready_db):
 
     assert update.callback_query.answered is True
     assert update.effective_message.sent, "tombol Akun Saya tidak mengirim balasan"
+
+
+def test_device_description_from_dashboard_appears_above_telegram_controls(client, login_as, monkeypatch):
+    login_as("superadmin")
+    monkeypatch.setattr(handlers.registry, "_snapshot", None)
+    created = client.post("/api/devices", json={
+        "name": "air", "label": "Air", "telegram_icon": "💧", "tuya_id": "air1",
+        "description": "  Pompa untuk mengisi tandon.  ",
+    })
+    assert created.status_code == 200
+    assert created.json().get("description") == "Pompa untuk mengisi tandon."
+    device_id = created.json()["id"]
+    role_id = _setup_role(device_id, can_view=True, can_on=True, can_off=False)
+    telegram_users.upsert(8005, role_id)
+    url = f"/api/devices/{device_id}"
+
+    def tap_device(expected_text: str) -> None:
+        tap = FakeUpdate("", 8005)
+        tap.effective_message.text = "💧 Air"
+        asyncio.run(handlers.menu_text(tap, FakeContext(8005)))
+        assert tap.effective_message.sent == [f"💧 Air\n\n{expected_text}"]
+        buttons = [button for row in tap.effective_message.markup.inline_keyboard for button in row]
+        assert [button.callback_data for button in buttons] == ["on:air"]
+
+    tap_device("Pompa untuk mengisi tandon.")
+    description = "Pompa di halaman belakang."
+    updated = client.patch(url, json={"description": description})
+    assert updated.json()["description"] == description
+    assert client.get("/api/devices").json()["devices"][0]["description"] == description
+    tap_device(description)
+
+    rejected = client.patch(url, json={"description": "x" * 301})
+    assert rejected.status_code == 422
+    assert rejected.json()["detail"]["errors"][0]["key"] == "description"
+    tap_device(description)
+
+    assert client.patch(url, json={"description": None}).json()["description"] is None
+    tap_device("Pilih tombol di bawah untuk mengontrol perangkat ini.")
 
 
 def test_tapping_an_on_button_switches_the_device(ready_db, monkeypatch):
@@ -116,9 +152,14 @@ def test_tapping_an_on_button_switches_the_device(ready_db, monkeypatch):
 
     monkeypatch.setattr("tuyabot.devices.service.run_tuya", fake_run)
     monkeypatch.setattr("tuyabot.infra.state_cache.get_status", fake_status)
-    update = FakeUpdate("on:pompa", 8003)
+    context = FakeContext(8003)
+    menu = FakeUpdate("", 8003)
+    menu.effective_message.text = "🔌 Pompa Air"
+    asyncio.run(handlers.menu_text(menu, context))
+    on_button = menu.effective_message.markup.inline_keyboard[0][0]
+    update = FakeUpdate(on_button.callback_data, 8003)
 
-    asyncio.run(handlers.callback(update, FakeContext(8003)))
+    asyncio.run(handlers.callback(update, context))
 
     assert calls == [("pompa", True)]
 
@@ -151,10 +192,43 @@ def test_the_menu_offers_only_the_actions_the_role_holds(ready_db):
     device_id = _device()
     role_id = _setup_role(device_id, can_view=True, can_on=True, can_off=False)
     telegram_users.upsert(8005, role_id, label="Budi")
-    context = FakeContext(8005)
+    update = FakeUpdate("", 8005)
+    update.effective_message.text = "🔌 Pompa Air"
 
-    keyboard = handlers._main_keyboard(context.user_data["principal"])
-    offered = [button.callback_data for row in keyboard.inline_keyboard for button in row]
+    asyncio.run(handlers.menu_text(update, FakeContext(8005)))
 
-    assert "on:pompa" in offered
-    assert "off:pompa" not in offered, "role tanpa hak matikan tidak boleh ditawari tombol matikan"
+    offered = [button.callback_data for row in update.effective_message.markup.inline_keyboard for button in row]
+    assert offered == ["on:pompa"]
+
+    public = FakeUpdate("", 8006)
+    public.effective_message.text = "🔌 Pompa Air"
+    asyncio.run(handlers.menu_text(public, FakeContext(8006)))
+    assert public.effective_message.sent == []
+
+
+def test_devices_with_the_same_label_share_a_menu_button(ready_db):
+    first_id = _device()
+    devices_repo.update(first_id, {"description": "Tandon depan"})
+    second_id = devices_repo.create(
+        {"name": "pompa-2", "label": "Pompa Air", "tuya_id": "t2", "description": "Tandon belakang"}
+    )
+    role_id = _setup_role(first_id, can_view=True, can_on=True, can_off=False)
+    role_devices.set_for_role(role_id, [
+        {"device_id": first_id, "can_view": True, "can_on": True, "can_off": False},
+        {"device_id": second_id, "can_view": True, "can_on": False, "can_off": True},
+    ])
+    telegram_users.upsert(8007, role_id, label="Budi")
+    context = FakeContext(8007)
+    update = FakeUpdate("", 8007)
+    asyncio.run(handlers.start(update, context))
+    markup = update.effective_message.markup
+    assert [button.text for button in markup.keyboard[0]] == ["🔌 Pompa Air"]
+
+    update.effective_message.text = "🔌 Pompa Air"
+    asyncio.run(handlers.menu_text(update, context))
+    assert update.effective_message.sent[-1] == "🔌 Pompa Air\n\npompa: Tandon depan\n\npompa-2: Tandon belakang"
+    rows = update.effective_message.markup.inline_keyboard
+    assert {button.callback_data: button.text for row in rows for button in row} == {
+        "on:pompa": "🟢 Nyalakan · pompa",
+        "off:pompa-2": "🔴 Matikan · pompa-2",
+    }

@@ -16,7 +16,10 @@ const base: Device = {
 	sort_order: 0,
 	last_seen_at: null,
 	last_error: null,
-	has_local_key: true
+	has_local_key: true,
+	telegram_icon: null,
+	description: null,
+	watchdog_role_ids: null
 };
 
 const live: StreamDevice = {
@@ -34,7 +37,7 @@ const live: StreamDevice = {
 describe('devices helper', () => {
 	it('explains an unreachable device without echoing the raw backend text', () => {
 		expect(devices.statusText({ success: false, online: false })).toBe(
-			'Perangkat tidak merespons. Periksa IP dan local key.'
+			'Device is not responding. Check its IP address and local key.'
 		);
 		expect(devices.statusText({ success: true, online: true })).toBe('');
 	});
@@ -54,22 +57,25 @@ describe('devices helper', () => {
 	});
 
 	it('asks for confirmation when the device has a watchdog', () => {
-		expect(devices.requiresConfirm({ features: { watchdog: true } })).toBe(true);
+		expect(devices.requiresConfirm({ features: { watchdog: true }, watchdog_role_ids: null })).toBe(true);
 		expect(devices.requiresConfirm(base)).toBe(false);
+		const scoped = { features: { watchdog: true }, watchdog_role_ids: [2] };
+		expect(devices.requiresConfirm(scoped, 2)).toBe(true);
+		expect(devices.requiresConfirm(scoped, 1)).toBe(false);
 	});
 
 	it('reports missing required fields before sending', () => {
 		expect(devices.validation({ name: '', tuya_id: '', local_key: '' })).toEqual([
-			{ key: 'name', message: 'Nama wajib diisi' },
-			{ key: 'tuya_id', message: 'Tuya ID wajib diisi' },
-			{ key: 'local_key', message: 'Local key wajib diisi' }
+			{ key: 'name', message: 'Name is required' },
+			{ key: 'tuya_id', message: 'Tuya ID is required' },
+			{ key: 'local_key', message: 'Local key is required' }
 		]);
 	});
 
 	it('rejects an invalid name slug', () => {
 		expect(devices.validation({ name: 'Pompa Air', tuya_id: 'x', local_key: 'k' })).toContainEqual({
 			key: 'name',
-			message: 'Nama hanya huruf kecil, angka, - atau _'
+			message: 'Use lowercase letters, numbers, hyphens, or underscores'
 		});
 	});
 
@@ -79,13 +85,13 @@ describe('devices helper', () => {
 
 	it('rejects non-integer DP indices', () => {
 		expect(devices.validation({ dps: { switch: 1.5 } }, { editing: true })).toEqual([
-			{ key: 'dps', message: 'DP untuk switch harus bilangan bulat ≥ 0' }
+			{ key: 'dps', message: 'DP for switch must be a non-negative integer' }
 		]);
 	});
 
 	it('rejects a non-numeric version', () => {
 		expect(
 			devices.validation({ version: Number('abc') }, { editing: true })
-		).toContainEqual({ key: 'version', message: 'Versi harus angka' });
+		).toContainEqual({ key: 'version', message: 'Version must be a number' });
 	});
 });

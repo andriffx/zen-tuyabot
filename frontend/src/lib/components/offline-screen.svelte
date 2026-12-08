@@ -21,10 +21,9 @@
 <div class="flex min-h-svh items-center justify-center p-6">
 	<Card class="w-full max-w-md">
 		<CardHeader>
-			<CardTitle>Backend tidak dapat dihubungi</CardTitle>
+			<CardTitle>Backend is unreachable</CardTitle>
 			<CardDescription>
-				Dashboard ini membutuhkan backend Zen Tuyabot. Pastikan prosesnya berjalan dan dapat
-				diakses, lalu coba lagi.
+				Make sure the Zen Tuyabot backend is running and reachable, then try again.
 			</CardDescription>
 		</CardHeader>
 		<CardContent class="space-y-4">
@@ -35,13 +34,13 @@
 				</div>
 				{#if auth.error}
 					<div class="flex justify-between gap-4">
-						<dt class="text-muted-foreground">Pesan</dt>
+						<dt class="text-muted-foreground">Message</dt>
 						<dd class="text-right">{auth.error}</dd>
 					</div>
 				{/if}
 			</dl>
 			<Button onclick={retry} disabled={retrying}>
-				{retrying ? 'Mencoba…' : 'Coba lagi'}
+				{retrying ? 'Retrying…' : 'Try again'}
 			</Button>
 		</CardContent>
 	</Card>

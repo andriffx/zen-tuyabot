@@ -28,7 +28,7 @@
 			changes = form.dirty.length;
 		} catch (error) {
 			loadError =
-				error instanceof ApiError ? error.detail : 'Gagal memuat settings. Coba lagi.';
+				error instanceof ApiError ? error.detail : 'Could not load settings. Try again.';
 		} finally {
 			loading = false;
 		}
@@ -50,13 +50,13 @@
 		const errors = form.validate();
 		if (errors.length) {
 			form.setFieldErrors(errors);
-				toast.error('Periksa kembali nilai yang tidak valid');
+				toast.error('Review the invalid values');
 			return;
 		}
 
 		const payload = form.toPayload();
 		if (Object.keys(payload).length === 0) {
-			toast.info('Tidak ada perubahan');
+			toast.info('No changes');
 			return;
 		}
 
@@ -68,8 +68,8 @@
 			);
 			toast.success(
 				restarted
-					? `Tersimpan. ${Object.keys(result.changed).length} setting diubah; bot dibangun ulang.`
-					: `Tersimpan. ${Object.keys(result.changed).length} setting diubah.`
+					? `Saved. ${Object.keys(result.changed).length} settings updated. Telegram bots are restarting.`
+					: `Saved. ${Object.keys(result.changed).length} settings updated.`
 			);
 			await load();
 		} catch (error) {
@@ -77,7 +77,7 @@
 				form.setFieldErrors(error.fieldErrors);
 						toast.error(error.detail);
 			} else {
-				toast.error('Gagal menyimpan settings');
+				toast.error('Could not save settings');
 			}
 		} finally {
 			saving = false;
@@ -91,15 +91,14 @@
 	<div>
 		<h1 class="text-xl font-semibold">Settings</h1>
 		<p class="text-sm text-muted-foreground">
-			Konfigurasi tersimpan di database. Badge "restart bot" menandai setting yang membangun
-			ulang bot Telegram saat disimpan.
+			Settings are saved in the database. Fields marked “Restarts bots” restart Telegram bots when saved.
 		</p>
 	</div>
 
 	{#if loadError}
 		<div class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
 			{loadError}
-			<Button variant="link" size="sm" onclick={load}>Coba lagi</Button>
+			<Button variant="link" size="sm" onclick={load}>Try again</Button>
 		</div>
 	{:else if loading || !form}
 		<div class="grid gap-4 md:grid-cols-2">
@@ -129,16 +128,16 @@
 	>
 		<div class="mx-auto flex max-w-6xl items-center justify-between gap-3">
 			<p class="text-sm text-muted-foreground">
-				{changes === 0 ? 'Tidak ada perubahan' : `${changes} setting berubah`}
+				{changes === 0 ? 'No changes' : `${changes} changes`}
 			</p>
 			<div class="flex gap-2">
 				<Button variant="outline" onclick={discard} disabled={changes === 0 || saving}>
 					<RotateCcw class="size-4" />
-					Batalkan
+					Discard changes
 				</Button>
 				<Button onclick={save} disabled={changes === 0 || saving}>
 					<Save class="size-4" />
-					{saving ? 'Menyimpan…' : 'Simpan'}
+					{saving ? 'Saving…' : 'Save'}
 				</Button>
 			</div>
 		</div>

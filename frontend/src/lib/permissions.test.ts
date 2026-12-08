@@ -10,12 +10,12 @@ const catalog: PermissionCatalog = {
 };
 
 describe('permissions', () => {
-	it('labels known keys in Indonesian', () => {
+	it('labels known keys in English', () => {
 		const grouped = permissions.groupCatalog(catalog);
 		expect(grouped[0].name).toBe('Bot');
 		expect(grouped[0].permissions[0]).toEqual({
 			key: 'monitoring',
-			label: 'Lihat status perangkat lewat bot'
+			label: 'View device status in Telegram'
 		});
 	});
 

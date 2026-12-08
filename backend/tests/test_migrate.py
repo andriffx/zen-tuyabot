@@ -6,6 +6,7 @@ import sqlite3
 import pytest
 
 from tuyabot.storage import db, migrate
+from tuyabot.storage.repos import bot_messages
 
 
 def _latest_version() -> int:
@@ -24,6 +25,25 @@ def test_fresh_db_applies_all(fresh_db):
 def test_applying_twice_is_idempotent(fresh_db):
     assert migrate.apply() == _latest_version()
     assert migrate.apply() == _latest_version()
+
+
+def test_default_menu_copy_is_upgraded_without_overwriting_custom_messages(fresh_db, tmp_path, monkeypatch):
+    migrations_dir = migrate.MIGRATIONS_DIR
+    old_dir = tmp_path / "old_migrations"
+    old_dir.mkdir()
+    for version, _, path in migrate.available():
+        if version <= 8:
+            shutil.copy(path, old_dir / path.name)
+
+    monkeypatch.setattr(migrate, "MIGRATIONS_DIR", old_dir)
+    assert migrate.apply() == 8
+    bot_messages.set_text("start.public", "Selamat datang, {name}!")
+    monkeypatch.setattr(migrate, "MIGRATIONS_DIR", migrations_dir)
+    migrate.apply()
+
+    assert bot_messages.get("start.public") == "Selamat datang, {name}!"
+    for key in ("start.greeting", "account.info", "help.header", "help.none", "help.text", "deny.public", "deny.role"):
+        assert bot_messages.get(key) == bot_messages.SEED[key], key
 
 
 def test_edited_migration_fails(fresh_db, tmp_path, monkeypatch):

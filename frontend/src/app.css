@@ -21,6 +21,10 @@
 	--accent: oklch(0.97 0 0);
 	--accent-foreground: oklch(0.205 0 0);
 	--destructive: oklch(0.577 0.245 27.325);
+	--destructive-badge-foreground: oklch(0.46 0.18 27.325);
+	--success: oklch(0.43 0.12 150);
+	--warning: oklch(0.44 0.10 70);
+	--info: oklch(0.45 0.14 250);
 	--border: oklch(0.922 0 0);
 	--input: oklch(0.922 0 0);
 	--ring: oklch(0.708 0 0);
@@ -56,6 +60,10 @@
 	--accent: oklch(0.269 0 0);
 	--accent-foreground: oklch(0.985 0 0);
 	--destructive: oklch(0.704 0.191 22.216);
+	--destructive-badge-foreground: var(--destructive);
+	--success: oklch(0.79 0.15 150);
+	--warning: oklch(0.83 0.14 80);
+	--info: oklch(0.80 0.12 250);
 	--border: oklch(1 0 0 / 10%);
 	--input: oklch(1 0 0 / 15%);
 	--ring: oklch(0.556 0 0);
@@ -93,6 +101,10 @@
 	--color-input: var(--input);
 	--color-border: var(--border);
 	--color-destructive: var(--destructive);
+	--color-destructive-badge-foreground: var(--destructive-badge-foreground);
+	--color-success: var(--success);
+	--color-warning: var(--warning);
+	--color-info: var(--info);
 	--color-accent-foreground: var(--accent-foreground);
 	--color-accent: var(--accent);
 	--color-muted-foreground: var(--muted-foreground);

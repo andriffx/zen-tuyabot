@@ -1,4 +1,4 @@
-"""The watchdog arms from the ability to switch off, not from a role list."""
+"""Watchdog triggers can follow permission defaults or a device's selected roles."""
 
 from tuyabot.storage.repos import devices as devices_repo
 from tuyabot.storage.repos import role_devices, roles
@@ -51,3 +51,22 @@ def test_an_unknown_role_never_arms(ready_db):
     device_id = _device()
 
     assert watchdog_module.watchdog.should_arm(devices_repo.get(device_id), None) is False
+
+
+def test_selected_roles_override_the_default_switch_off_rule(ready_db):
+    device_id = _device()
+    operator = _role_with(device_id, on=True, off=True)
+    other = _role_with(device_id, on=True, off=False)
+    dog = watchdog_module.Watchdog()
+
+    devices_repo.update(device_id, {"watchdog_role_ids": [operator]})
+    device = devices_repo.get(device_id)
+    assert dog.should_arm(device, operator) is True
+    assert dog.should_arm(device, other) is False
+    assert dog.should_arm({**device, "features": {}}, operator) is False
+
+    devices_repo.update(device_id, {"watchdog_role_ids": []})
+    assert dog.should_arm(devices_repo.get(device_id), other) is False
+
+    devices_repo.update(device_id, {"watchdog_role_ids": None})
+    assert dog.should_arm(devices_repo.get(device_id), other) is True

@@ -1,23 +1,23 @@
 import type { PermissionCatalog } from '#lib/api/types';
 
 const LABELS: Record<string, string> = {
-	monitoring: 'Lihat status perangkat lewat bot',
-	manage_users: 'Kelola user Telegram & role',
-	manage_devices: 'Kelola perangkat, bot, backup, settings',
-	view_logs: 'Lihat log dari bot'
+	monitoring: 'View device status in Telegram',
+	manage_users: 'Manage Telegram users and roles',
+	manage_devices: 'Manage devices, bots, backups, and settings',
+	view_logs: 'View logs in Telegram'
 };
 
 const CATEGORY_LABELS: Record<string, string> = {
-	Device: 'Perangkat',
+	Device: 'Device',
 	Log: 'Log',
 	Settings: 'Settings',
-	'Users web': 'Akun web',
-	'Users Telegram': 'User Telegram',
-	Roles: 'Role',
+	'Users web': 'Web accounts',
+	'Users Telegram': 'Telegram users',
+	Roles: 'Roles',
 	Bot: 'Bot',
 	Backup: 'Backup',
 	'API key': 'API key',
-	Sistem: 'Sistem'
+	Sistem: 'System'
 };
 
 export type GroupedPermissions = {

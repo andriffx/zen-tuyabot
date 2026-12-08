@@ -1,20 +1,24 @@
+const relativeTime = new Intl.RelativeTimeFormat('en');
+
 export const format = {
 	watts(value: number | null | undefined): string {
 		return typeof value === 'number' && Number.isFinite(value) ? `${value.toFixed(1)} W` : '--';
 	},
 	volts(value: number | null | undefined): string {
-		return typeof value === 'number' && Number.isFinite(value) ? `${value.toFixed(0)} V` : '--';
+		return typeof value === 'number' && Number.isFinite(value)
+			? `${value.toLocaleString('id-ID', { maximumFractionDigits: 1, useGrouping: false })} V`
+			: '--';
 	},
 	amps(value: number | null | undefined): string {
-		return typeof value === 'number' && Number.isFinite(value) ? `${value.toFixed(2)} A` : '--';
+		return typeof value === 'number' && Number.isFinite(value) ? `${value.toFixed(3)} A` : '--';
 	},
 	age(seconds: number | null | undefined): string {
-		if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return 'belum ada data';
+		if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return 'No data yet';
 		const rounded = Math.max(0, Math.round(seconds));
-		if (rounded < 60) return `${rounded} detik lalu`;
-		if (rounded < 3600) return `${Math.round(rounded / 60)} menit lalu`;
-		if (rounded < 86400) return `${Math.round(rounded / 3600)} jam lalu`;
-		return `${Math.round(rounded / 86400)} hari lalu`;
+		if (rounded < 60) return relativeTime.format(-rounded, 'second');
+		if (rounded < 3600) return relativeTime.format(-Math.round(rounded / 60), 'minute');
+		if (rounded < 86400) return relativeTime.format(-Math.round(rounded / 3600), 'hour');
+		return relativeTime.format(-Math.round(rounded / 86400), 'day');
 	},
 	bytes(value: number | null | undefined): string {
 		if (typeof value !== 'number' || !Number.isFinite(value)) return '--';

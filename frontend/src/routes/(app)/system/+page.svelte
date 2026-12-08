@@ -33,10 +33,7 @@
 		loading = true;
 		error = null;
 
-		// The maintenance flag comes from an endpoint the middleware never blocks,
-		// so it is read on its own: while maintenance is on, /api/stats and
-		// /api/health answer 503, and a Promise.all would leave the toggle
-		// showing a stale "off" — the operator could then not turn it back off.
+		// Read the flag independently so the toggle remains usable during a restore.
 		try {
 			maintenance = (await systemApi.maintenanceStatus()).maintenance;
 		} catch {
@@ -62,7 +59,7 @@
 			error =
 				realFailures[0].reason instanceof ApiError
 					? realFailures[0].reason.detail
-					: 'Gagal memuat status sistem.';
+					: 'Could not load system status.';
 		}
 
 		loading = false;
@@ -71,16 +68,16 @@
 	async function toggleMaintenance(enabled: boolean) {
 		toggling = true;
 		try {
-			await systemApi.setMaintenance({
+			const result = await systemApi.setMaintenance({
 				enabled,
 				reason: reason || undefined,
 				auto_off_minutes: enabled ? autoOff : undefined
 			});
-			maintenance = enabled;
-			toast.success(enabled ? 'Maintenance diaktifkan' : 'Maintenance dinonaktifkan');
+			maintenance = result.maintenance;
+			toast.success(enabled ? 'Maintenance enabled' : 'Maintenance disabled');
 			await load();
 		} catch (failure) {
-			toast.error(failure instanceof ApiError ? failure.detail : 'Gagal mengubah maintenance');
+			toast.error(failure instanceof ApiError ? failure.detail : 'Could not update maintenance mode');
 		} finally {
 			toggling = false;
 		}
@@ -94,18 +91,18 @@
 		<div>
 			<h1 class="text-xl font-semibold">System</h1>
 			<p class="text-sm text-muted-foreground">
-				Kesehatan, statistik database, maintenance, dan audit log.
+				System health, database statistics, maintenance, and audit logs.
 			</p>
 		</div>
 		<Button variant="outline" onclick={load} disabled={loading}>
 			<RotateCw class="size-4" />
-			Segarkan
+			Refresh
 		</Button>
 	</div>
 
 	{#if error}
 		<Alert variant="destructive">
-			<AlertTitle>Gagal memuat</AlertTitle>
+			<AlertTitle>Could not load</AlertTitle>
 			<AlertDescription>{error}</AlertDescription>
 		</Alert>
 	{:else if loading}
@@ -116,17 +113,16 @@
 
 	{#if maintenance}
 		<Alert>
-			<AlertTitle>Maintenance aktif</AlertTitle>
+			<AlertTitle>Maintenance is active</AlertTitle>
 			<AlertDescription>
-				Permintaan selain auth dan halaman ini ditolak dengan 503 sampai maintenance
-				dinonaktifkan.
+				Superadmin can continue using the dashboard and Telegram. The bot notifies active Telegram users when maintenance starts and ends.
 			</AlertDescription>
 		</Alert>
 	{/if}
 
 	<div class="grid gap-4 lg:grid-cols-2">
 		<Card>
-			<CardHeader><CardTitle class="text-base">Statistik database</CardTitle></CardHeader>
+			<CardHeader><CardTitle class="text-base">Database statistics</CardTitle></CardHeader>
 			<CardContent class="space-y-2 text-sm">
 				{#if stats}
 					<div class="flex justify-between gap-4">
@@ -134,19 +130,19 @@
 						<span class="truncate font-mono text-xs">{stats.database.path}</span>
 					</div>
 					<div class="flex justify-between">
-						<span class="text-muted-foreground">Ukuran</span>
+						<span class="text-muted-foreground">Size</span>
 						<span class="font-mono">{format.bytes(stats.database.size_bytes)}</span>
 					</div>
 					<div class="flex justify-between">
-						<span class="text-muted-foreground">Versi skema</span>
+						<span class="text-muted-foreground">Schema version</span>
 						<span class="font-mono">{stats.database.schema_version}</span>
 					</div>
 					<div class="flex justify-between">
-						<span class="text-muted-foreground">Backup terakhir</span>
-						<span>{stats.backup.last ?? 'belum ada'}</span>
+						<span class="text-muted-foreground">Last backup</span>
+						<span>{stats.backup.last ?? 'None yet'}</span>
 					</div>
 					<details class="pt-2">
-						<summary class="cursor-pointer text-xs text-muted-foreground">Jumlah baris</summary>
+						<summary class="cursor-pointer text-xs text-muted-foreground">Row counts</summary>
 						<ul class="mt-1 space-y-1 text-xs">
 							{#each Object.entries(stats.rows) as [table, count] (table)}
 								<li class="flex justify-between">
@@ -157,7 +153,7 @@
 						</ul>
 					</details>
 				{:else}
-					<p class="text-muted-foreground">Statistik tidak tersedia.</p>
+					<p class="text-muted-foreground">Statistics are unavailable.</p>
 				{/if}
 			</CardContent>
 		</Card>
@@ -173,23 +169,23 @@
 							onCheckedChange={(checked) => toggleMaintenance(checked === true)}
 						/>
 						<span class="text-xs text-muted-foreground">
-							{maintenance ? 'aktif' : 'nonaktif'}
+							{maintenance ? 'Active' : 'Inactive'}
 						</span>
 					</div>
 					<div class="space-y-1">
-						<Label for="maint-reason">Alasan</Label>
-						<Input id="maint-reason" bind:value={reason} placeholder="mis. pemeliharaan singkat" />
+						<Label for="maint-reason">Reason</Label>
+						<Input id="maint-reason" bind:value={reason} placeholder="e.g. scheduled maintenance" />
 					</div>
 					<div class="space-y-1">
-						<Label for="maint-auto">Auto-off (menit)</Label>
+						<Label for="maint-auto">Auto-disable (minutes)</Label>
 						<Input id="maint-auto" type="number" min="5" bind:value={autoOff} />
 						<p class="text-xs text-muted-foreground">
-							Berlaku saat mengaktifkan; mencegah lupa mematikan maintenance.
+							Automatically ends maintenance after this interval.
 						</p>
 					</div>
 				{:else}
 					<p class="text-muted-foreground">
-						Role Anda tidak memiliki izin mengubah maintenance.
+						Your role cannot change maintenance mode.
 					</p>
 				{/if}
 			</CardContent>
