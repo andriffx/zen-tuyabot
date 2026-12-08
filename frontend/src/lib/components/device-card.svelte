@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Badge } from '#lib/components/ui/badge';
 	import { Button } from '#lib/components/ui/button';
-	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card';
+	import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '#lib/components/ui/card';
 	import { format } from '#lib/format';
 	import { devices, type DeviceView } from '#lib/devices';
 	import { Power, PowerOff, Settings } from '@lucide/svelte';
@@ -64,8 +64,8 @@
 		</div>
 	</CardHeader>
 
-	<CardContent class="space-y-3">
-		{#if hasPower}
+	{#if hasPower}
+		<CardContent>
 			<div class="grid grid-cols-3 gap-2 text-sm">
 				<div>
 					<div class="text-xs text-muted-foreground">Power</div>
@@ -80,8 +80,10 @@
 					<div class="font-mono">{format.amps(device.live?.current_a)}</div>
 				</div>
 			</div>
-		{/if}
+		</CardContent>
+	{/if}
 
+	<CardFooter class="mt-auto flex-col items-start gap-3">
 		<p class="text-xs text-muted-foreground">
 			{online
 				? `Updated ${format.age(device.live?.age_seconds)}`
@@ -89,7 +91,7 @@
 		</p>
 
 		{#if !compact}
-			<div class="flex gap-2">
+			<div class="flex flex-wrap gap-2">
 				<Button
 					size="sm"
 					variant={switchOn ? 'outline' : 'default'}
@@ -111,5 +113,5 @@
 				<Button size="sm" variant="ghost" href="/devices/{device.id}">Details</Button>
 			</div>
 		{/if}
-	</CardContent>
+	</CardFooter>
 </Card>
