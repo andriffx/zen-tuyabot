@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PaginatedList from '#lib/components/paginated-list.svelte';
 	import { Badge } from '#lib/components/ui/badge';
 	import { Button } from '#lib/components/ui/button';
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card';
@@ -103,52 +104,56 @@
 		{/if}
 	</div>
 
-	{#if error}
-		<div class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
-			{error}
-			<Button variant="link" size="sm" onclick={load}>Try again</Button>
-		</div>
-	{:else if loading}
-		<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-			{#each Array(4) as _, index (index)}
-				<Skeleton class="h-36 w-full rounded-xl" />
-			{/each}
-		</div>
-	{:else}
-		<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-			{#each roles as role (role.id)}
-				<Card>
-					<CardHeader class="flex flex-row items-start justify-between gap-2">
-						<div>
-							<CardTitle class="flex items-center gap-2 text-base">
-								<Shield class="size-4" />
-								{role.name}
-							</CardTitle>
-							<p class="mt-1 font-mono text-xs text-muted-foreground">{role.slug}</p>
-						</div>
-						{#if role.is_protected}
-							<Badge variant="outline">Protected</Badge>
-						{/if}
-					</CardHeader>
-					<CardContent class="space-y-3 text-sm">
-						<p class="text-muted-foreground">
-							{role.permissions.length} permission · {role.user_count} users
-						</p>
-						<div class="flex gap-2">
-							<Button size="sm" variant="outline" href="/roles/{role.id}">
-								{canManage ? 'Edit permissions' : 'View permissions'}
-							</Button>
-							{#if canManage && !role.is_protected}
-								<Button size="sm" variant="ghost" onclick={() => remove(role)}>
-									<Trash2 class="size-4" />
-								</Button>
-							{/if}
-						</div>
-					</CardContent>
-				</Card>
-			{/each}
-		</div>
-	{/if}
+	<PaginatedList items={roles} loading={loading || Boolean(error)}>
+		{#snippet children(visibleItems)}
+			{#if error}
+				<div class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
+					{error}
+					<Button variant="link" size="sm" onclick={load}>Try again</Button>
+				</div>
+			{:else if loading}
+				<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+					{#each Array(4) as _, index (index)}
+						<Skeleton class="h-36 w-full rounded-xl" />
+					{/each}
+				</div>
+			{:else}
+				<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+					{#each visibleItems as role (role.id)}
+						<Card>
+							<CardHeader class="flex flex-row items-start justify-between gap-2">
+								<div>
+									<CardTitle class="flex items-center gap-2 text-base">
+										<Shield class="size-4" />
+										{role.name}
+									</CardTitle>
+									<p class="mt-1 font-mono text-xs text-muted-foreground">{role.slug}</p>
+								</div>
+								{#if role.is_protected}
+									<Badge variant="outline">Protected</Badge>
+								{/if}
+							</CardHeader>
+							<CardContent class="space-y-3 text-sm">
+								<p class="text-muted-foreground">
+									{role.permissions.length} permission · {role.user_count} users
+								</p>
+								<div class="flex gap-2">
+									<Button size="sm" variant="outline" href="/roles/{role.id}">
+										{canManage ? 'Edit permissions' : 'View permissions'}
+									</Button>
+									{#if canManage && !role.is_protected}
+										<Button size="sm" variant="ghost" onclick={() => remove(role)}>
+											<Trash2 class="size-4" />
+										</Button>
+									{/if}
+								</div>
+							</CardContent>
+						</Card>
+					{/each}
+				</div>
+			{/if}
+		{/snippet}
+	</PaginatedList>
 </div>
 
 {#if dialogOpen}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PaginatedList from '#lib/components/paginated-list.svelte';
 	import { Badge } from '#lib/components/ui/badge';
 	import {
 		Select,
@@ -169,85 +170,89 @@
 		</div>
 	</div>
 
-	{#if error}
-		<div class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
-			{error}
-			<Button variant="link" size="sm" onclick={load}>Try again</Button>
-		</div>
-	{:else if loading}
-		<Skeleton class="h-48 w-full rounded-xl" />
-	{:else if users.length === 0}
-		<Card>
-			<CardHeader><CardTitle class="text-base">No Telegram users yet</CardTitle></CardHeader>
-			<CardContent class="text-sm text-muted-foreground">
-				Unregistered users can view their account ID and help.
-			</CardContent>
-		</Card>
-	{:else}
-		<div class="rounded-md border">
-			<Table>
-				<TableHeader>
-					<TableRow>
-						<TableHead>Telegram ID</TableHead>
-						<TableHead>Label</TableHead>
-						<TableHead>Role</TableHead>
-						<TableHead>Status</TableHead>
-						<TableHead>Last seen</TableHead>
-						<TableHead class="text-right">Action</TableHead>
-					</TableRow>
-				</TableHeader>
-				<TableBody>
-					{#each users as user (user.telegram_id)}
-						<TableRow>
-							<TableCell class="font-mono text-xs">{user.telegram_id}</TableCell>
-							<TableCell>{user.label ?? '-'}</TableCell>
-							<TableCell>
-								{#if canManage}
-									<Select
-										type="single"
-										items={roleItems}
-										value={String(user.role_id)}
-										onValueChange={(next) => {
-											if (next) void changeRole(user, Number(next));
-										}}
-									>
-										<SelectTrigger size="sm" class="min-w-32">
-											<SelectValue />
-										</SelectTrigger>
-										<SelectContent>
-											{#each roles as role (role.id)}
-												<SelectItem value={String(role.id)} label={role.name}>{role.name}</SelectItem>
-											{/each}
-										</SelectContent>
-									</Select>
-								{:else}
-									{user.role_name}
-								{/if}
-							</TableCell>
-							<TableCell>
-								<Badge variant={user.is_active ? 'success' : 'outline'}>
-									{user.is_active ? 'Active' : 'Inactive'}
-								</Badge>
-							</TableCell>
-							<TableCell class="text-xs text-muted-foreground">
-								{format.dateTime(user.last_seen_at)}
-							</TableCell>
-							<TableCell class="text-right">
-								{#if canManage}
-									<div class="flex justify-end gap-1">
-										<Button size="sm" variant="ghost" onclick={() => toggleActive(user)}>
-											{user.is_active ? 'Disable' : 'Enable'}
-										</Button>
-										<Button size="sm" variant="ghost" onclick={() => remove(user)}>Delete</Button>
-									</div>
-								{/if}
-							</TableCell>
-						</TableRow>
-					{/each}
-				</TableBody>
-			</Table>
-		</div>
-	{/if}
+	<PaginatedList items={users} loading={loading || Boolean(error)}>
+		{#snippet children(visibleItems)}
+			{#if error}
+				<div class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
+					{error}
+					<Button variant="link" size="sm" onclick={load}>Try again</Button>
+				</div>
+			{:else if loading}
+				<Skeleton class="h-48 w-full rounded-xl" />
+			{:else if users.length === 0}
+				<Card>
+					<CardHeader><CardTitle class="text-base">No Telegram users yet</CardTitle></CardHeader>
+					<CardContent class="text-sm text-muted-foreground">
+						Unregistered users can view their account ID and help.
+					</CardContent>
+				</Card>
+			{:else}
+				<div class="rounded-md border">
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Telegram ID</TableHead>
+								<TableHead>Label</TableHead>
+								<TableHead>Role</TableHead>
+								<TableHead>Status</TableHead>
+								<TableHead>Last seen</TableHead>
+								<TableHead class="text-right">Action</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{#each visibleItems as user (user.telegram_id)}
+								<TableRow>
+									<TableCell class="font-mono text-xs">{user.telegram_id}</TableCell>
+									<TableCell>{user.label ?? '-'}</TableCell>
+									<TableCell>
+										{#if canManage}
+											<Select
+												type="single"
+												items={roleItems}
+												value={String(user.role_id)}
+												onValueChange={(next) => {
+													if (next) void changeRole(user, Number(next));
+												}}
+											>
+												<SelectTrigger size="sm" class="min-w-32">
+													<SelectValue />
+												</SelectTrigger>
+												<SelectContent>
+													{#each roles as role (role.id)}
+														<SelectItem value={String(role.id)} label={role.name}>{role.name}</SelectItem>
+													{/each}
+												</SelectContent>
+											</Select>
+										{:else}
+											{user.role_name}
+										{/if}
+									</TableCell>
+									<TableCell>
+										<Badge variant={user.is_active ? 'success' : 'outline'}>
+											{user.is_active ? 'Active' : 'Inactive'}
+										</Badge>
+									</TableCell>
+									<TableCell class="text-xs text-muted-foreground">
+										{format.dateTime(user.last_seen_at)}
+									</TableCell>
+									<TableCell class="text-right">
+										{#if canManage}
+											<div class="flex justify-end gap-1">
+												<Button size="sm" variant="ghost" onclick={() => toggleActive(user)}>
+													{user.is_active ? 'Disable' : 'Enable'}
+												</Button>
+												<Button size="sm" variant="ghost" onclick={() => remove(user)}>Delete</Button>
+											</div>
+										{/if}
+									</TableCell>
+								</TableRow>
+							{/each}
+						</TableBody>
+					</Table>
+				</div>
+			{/if}
+		{/snippet}
+	</PaginatedList>
 </div>
 
 <Dialog bind:open={dialogOpen}>

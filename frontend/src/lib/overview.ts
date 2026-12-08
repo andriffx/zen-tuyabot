@@ -7,7 +7,7 @@ export type OverviewInput = {
 	health: Pick<Health, 'status'>;
 	devices: Pick<Device, 'id' | 'label' | 'last_error'>[];
 	stream: { devices: Record<number, StreamDevice>; sseConnected: boolean };
-	activities: Pick<ActivityLog, 'id' | 'device_label' | 'action' | 'status' | 'created_at' | 'actor'>[];
+	activities: ActivityLog[];
 	powerRows?: Pick<PowerLog, 'power_w' | 'created_at' | 'device_id'>[];
 };
 

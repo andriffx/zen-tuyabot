@@ -264,10 +264,15 @@ async def _control(device_id: int, on: bool, principal: Principal, request: Requ
     else:
         devices_repo.mark_seen(device_id, error=str(result.get("message", "")))
 
+    actor_label = principal.label
+    if principal.actor_kind == "api_key" and actor_label:
+        actor_label = actor_label.removeprefix("api_key:")
+
     logs.log_activity(
         device_id=device_id,
         user_id=principal.actor_id,
         actor="ui" if principal.actor_kind == "web" else principal.actor_kind,
+        actor_label=actor_label,
         action="turn_on" if on else "turn_off",
         status="success" if result.get("success") else "failed",
         message=str(result.get("message", "")),

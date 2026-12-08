@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PaginatedList from '#lib/components/paginated-list.svelte';
 	import { onDestroy } from 'svelte';
 	import { Button } from '#lib/components/ui/button';
 	import {
@@ -91,38 +92,42 @@
 			{/if}
 
 			{#if candidates.length}
-				<div class="max-h-72 overflow-auto rounded-md border">
-					<table class="w-full text-sm">
-						<thead class="bg-muted/50 text-left">
-							<tr>
-								<th class="p-2">IP</th>
-								<th class="p-2">Tuya ID</th>
-								<th class="p-2">Version</th>
-								<th class="p-2"></th>
-							</tr>
-						</thead>
-						<tbody>
-							{#each candidates as candidate (candidate.ip + (candidate.tuya_id ?? ''))}
-								<tr class="border-t">
-									<td class="p-2 font-mono text-xs">{candidate.ip}</td>
-									<td class="p-2 font-mono text-xs">{candidate.tuya_id ?? '-'}</td>
-									<td class="p-2"><Badge variant="outline">{candidate.version ?? '-'}</Badge></td>
-									<td class="p-2 text-right">
-										<Button
-											size="sm"
-											onclick={() => {
-												onPick(candidate);
-												open = false;
-											}}
-										>
-											Gunakan
-										</Button>
-									</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
+				<PaginatedList items={candidates} loading={running}>
+					{#snippet children(visibleItems)}
+						<div class="max-h-72 overflow-auto rounded-md border">
+							<table class="w-full text-sm">
+								<thead class="bg-muted/50 text-left">
+									<tr>
+										<th class="p-2">IP</th>
+										<th class="p-2">Tuya ID</th>
+										<th class="p-2">Version</th>
+										<th class="p-2"></th>
+									</tr>
+								</thead>
+								<tbody>
+									{#each visibleItems as candidate (candidate.ip + (candidate.tuya_id ?? ''))}
+										<tr class="border-t">
+											<td class="p-2 font-mono text-xs">{candidate.ip}</td>
+											<td class="p-2 font-mono text-xs">{candidate.tuya_id ?? '-'}</td>
+											<td class="p-2"><Badge variant="outline">{candidate.version ?? '-'}</Badge></td>
+											<td class="p-2 text-right">
+												<Button
+													size="sm"
+													onclick={() => {
+														onPick(candidate);
+														open = false;
+													}}
+												>
+													Gunakan
+												</Button>
+											</td>
+										</tr>
+									{/each}
+								</tbody>
+							</table>
+						</div>
+					{/snippet}
+				</PaginatedList>
 			{/if}
 		</div>
 	</DialogContent>

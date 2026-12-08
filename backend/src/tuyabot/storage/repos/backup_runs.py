@@ -16,13 +16,19 @@ def record(filename: str, size_bytes: int, kind: str, note: str | None = None) -
         return int(cur.lastrowid)
 
 
-def list_all(limit: int = 100) -> list[dict[str, Any]]:
+def list_all(limit: int = 100, *, offset: int = 0) -> list[dict[str, Any]]:
     with db.connection() as cur:
         cur.execute(
-            "SELECT * FROM backup_runs ORDER BY created_at DESC, id DESC LIMIT ?",
-            (max(1, min(limit, 200)),),
+            "SELECT * FROM backup_runs ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+            (max(1, min(limit, 200)), max(0, offset)),
         )
         return [dict(row) for row in cur.fetchall()]
+
+
+def count() -> int:
+    with db.connection() as cur:
+        cur.execute("SELECT COUNT(*) FROM backup_runs")
+        return cur.fetchone()[0]
 
 
 def get(run_id: int) -> dict[str, Any] | None:

@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 
 from ...access import passwords
@@ -21,8 +21,13 @@ router = APIRouter(prefix="/api/backup", tags=["backup"])
 
 
 @router.get("")
-async def list_backups(principal: Principal = Depends(require("manage_devices"))) -> dict[str, Any]:
-    return {"backups": backup_runs.list_all()}
+async def list_backups(
+    limit: int = Query(default=20),
+    offset: int = Query(default=0),
+    principal: Principal = Depends(require("manage_devices")),
+) -> dict[str, Any]:
+    with db.connection():
+        return {"backups": backup_runs.list_all(limit, offset=offset), "total": backup_runs.count()}
 
 
 @router.post("")

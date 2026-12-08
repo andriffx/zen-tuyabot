@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PaginatedList from '#lib/components/paginated-list.svelte';
 	import { Button } from '#lib/components/ui/button';
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card';
 	import { Input } from '#lib/components/ui/input';
@@ -80,70 +81,74 @@
 		<Button variant="outline" onclick={load} disabled={loading}>Reload</Button>
 	</div>
 
-	{#if error}
-		<div class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">{error}</div>
-	{:else if loading}
-		<Skeleton class="h-48 w-full rounded-xl" />
-	{:else}
-		{#each Object.entries(grouped) as [group, groupMessages] (group)}
-			<Card>
-				<CardHeader><CardTitle class="text-base">{categoryLabel(group)}</CardTitle></CardHeader>
-				<CardContent class="space-y-4">
-					{#each groupMessages as message (message.key)}
-						<div class="space-y-2 border-b pb-4 last:border-0 last:pb-0">
-							<div class="flex flex-wrap items-center justify-between gap-2">
-								<code class="text-xs text-muted-foreground">{message.key}</code>
-								<div class="flex gap-1">
-									<Button size="sm" variant="ghost" onclick={() => preview(message)}>
-										<Eye class="size-4" /> Preview
-									</Button>
-									{#if isDirty(message)}
-										<Button size="sm" variant="ghost" onclick={() => resetDraft(message)}>
-											<RotateCcw class="size-4" /> Discard changes
-										</Button>
+	<PaginatedList items={Object.values(grouped).flat()} loading={loading || Boolean(error)}>
+		{#snippet children(visibleItems)}
+			{#if error}
+				<div class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">{error}</div>
+			{:else if loading}
+				<Skeleton class="h-48 w-full rounded-xl" />
+			{:else}
+				{#each Object.entries(groupByCategory(visibleItems)) as [group, groupMessages] (group)}
+					<Card>
+						<CardHeader><CardTitle class="text-base">{categoryLabel(group)}</CardTitle></CardHeader>
+						<CardContent class="space-y-4">
+							{#each groupMessages as message (message.key)}
+								<div class="space-y-2 border-b pb-4 last:border-0 last:pb-0">
+									<div class="flex flex-wrap items-center justify-between gap-2">
+										<code class="text-xs text-muted-foreground">{message.key}</code>
+										<div class="flex gap-1">
+											<Button size="sm" variant="ghost" onclick={() => preview(message)}>
+												<Eye class="size-4" /> Preview
+											</Button>
+											{#if isDirty(message)}
+												<Button size="sm" variant="ghost" onclick={() => resetDraft(message)}>
+													<RotateCcw class="size-4" /> Discard changes
+												</Button>
+											{/if}
+											<Button
+												size="sm"
+												onclick={() => save(message)}
+												disabled={!isDirty(message) || savingKey === message.key}
+											>
+												<Save class="size-4" /> Save
+											</Button>
+										</div>
+									</div>
+
+									<Textarea
+										rows={3}
+										class="font-mono text-xs"
+										value={drafts[message.key] ?? ''}
+										oninput={(event) => {
+											drafts[message.key] = (event.currentTarget as HTMLTextAreaElement).value;
+										}}
+									/>
+
+									{#if message.placeholders.length}
+										<div class="flex flex-wrap items-center gap-1 text-xs">
+											<span class="text-muted-foreground">Sisipkan:</span>
+											{#each message.placeholders as placeholder (placeholder)}
+												<Button
+													size="sm"
+													variant="outline"
+													class="h-6 px-2 font-mono text-xs"
+													onclick={() => insertPlaceholder(message, placeholder)}
+												>
+													{placeholder}
+												</Button>
+											{/each}
+										</div>
 									{/if}
-									<Button
-										size="sm"
-										onclick={() => save(message)}
-										disabled={!isDirty(message) || savingKey === message.key}
-									>
-										<Save class="size-4" /> Save
-									</Button>
+
+									{#if previews[message.key]}
+										<pre class="whitespace-pre-wrap rounded-md bg-muted p-2 text-xs">{previews[message.key]}</pre>
+									{/if}
 								</div>
-							</div>
-
-							<Textarea
-								rows={3}
-								class="font-mono text-xs"
-								value={drafts[message.key] ?? ''}
-								oninput={(event) => {
-									drafts[message.key] = (event.currentTarget as HTMLTextAreaElement).value;
-								}}
-							/>
-
-							{#if message.placeholders.length}
-								<div class="flex flex-wrap items-center gap-1 text-xs">
-									<span class="text-muted-foreground">Sisipkan:</span>
-									{#each message.placeholders as placeholder (placeholder)}
-										<Button
-											size="sm"
-											variant="outline"
-											class="h-6 px-2 font-mono text-xs"
-											onclick={() => insertPlaceholder(message, placeholder)}
-										>
-											{placeholder}
-										</Button>
-									{/each}
-								</div>
-							{/if}
-
-							{#if previews[message.key]}
-								<pre class="whitespace-pre-wrap rounded-md bg-muted p-2 text-xs">{previews[message.key]}</pre>
-							{/if}
-						</div>
-					{/each}
-				</CardContent>
-			</Card>
-		{/each}
-	{/if}
+							{/each}
+						</CardContent>
+					</Card>
+				{/each}
+			{/if}
+		{/snippet}
+	</PaginatedList>
 </div>

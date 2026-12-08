@@ -16,15 +16,19 @@ def log_activity(
     status: str,
     message: str | None = None,
     bot_id: int | None = None,
+    actor_label: str | None = None,
 ) -> None:
     with db.connection(immediate=True) as cur:
         cur.execute(
             """
             INSERT INTO device_activity_logs
-                (device_id, user_id, actor, bot_id, action, status, message)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+                (device_id, user_id, actor, bot_id, action, status, message, actor_label)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (device_id, user_id, actor, bot_id, action, status, (message or "")[:1000]),
+            (
+                device_id, user_id, actor, bot_id, action, status,
+                (message or "")[:1000], (actor_label or "").strip() or None,
+            ),
         )
 
 
@@ -59,9 +63,14 @@ def recent_activities(
     *, limit: int = 50, offset: int = 0, device_id: int | None = None
 ) -> list[dict[str, Any]]:
     query = """
-        SELECT a.*, d.name AS device_name, d.label AS device_label
+        SELECT a.id, a.device_id, a.user_id, a.actor, a.bot_id, a.action, a.status, a.message, a.created_at,
+               d.name AS device_name, d.label AS device_label,
+               COALESCE(a.actor_label, w.username, NULLIF(TRIM(t.label), ''), k.name) AS actor_label
         FROM device_activity_logs a
         LEFT JOIN devices d ON d.id = a.device_id
+        LEFT JOIN web_users w ON a.actor IN ('ui', 'web') AND w.id = a.user_id
+        LEFT JOIN telegram_users t ON a.actor IN ('bot', 'telegram') AND t.telegram_id = a.user_id
+        LEFT JOIN api_keys k ON a.actor IN ('api', 'api_key') AND k.id = a.user_id
     """
     params: list[Any] = []
     if device_id is not None:
@@ -100,6 +109,15 @@ def recent_errors(*, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
             (max(1, min(limit, 200)), max(0, offset)),
         )
         return [dict(row) for row in cur.fetchall()]
+
+
+def count_logs(kind: str, *, device_id: int | None = None) -> int:
+    table = {"activities": "device_activity_logs", "power": "device_power_logs", "errors": "app_error_logs"}[kind]
+    where = " WHERE device_id = ?" if device_id is not None else ""
+    params = (device_id,) if device_id is not None else ()
+    with db.connection() as cur:
+        cur.execute(f"SELECT COUNT(*) FROM {table}{where}", params)
+        return cur.fetchone()[0]
 
 
 def log_app_error(

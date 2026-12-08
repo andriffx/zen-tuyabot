@@ -5,7 +5,7 @@ import pytest
 from tuyabot.devices import controller as controller_module
 from tuyabot.devices import registry
 from tuyabot.storage.repos import devices as devices_repo
-from tuyabot.storage.repos import roles, telegram_users
+from tuyabot.storage.repos import logs, roles, telegram_users
 from tuyabot.telegram import guards, handlers
 
 
@@ -95,6 +95,7 @@ def test_registered_operator_can_toggle_device(device, fake_switch):
     grant("operator", device)
     telegram_users.upsert(2001, _role("operator"))
     update = FakeUpdate(2001)
+    update.effective_user.full_name = "Andri Telegram"
     context = FakeContext(2001, ["pompa"])
 
     import asyncio
@@ -103,6 +104,10 @@ def test_registered_operator_can_toggle_device(device, fake_switch):
     assert fake_switch["calls"] == 1
     assert fake_switch["on"] is True
     assert "dinyalakan" in update.effective_message.sent[-1]
+    telegram_users.delete(2001)
+    row = logs.recent_activities()[0]
+    assert row["actor"] == "bot"
+    assert row["actor_label"] == "Andri Telegram"
 
 
 def test_viewer_cannot_toggle(device, fake_switch):

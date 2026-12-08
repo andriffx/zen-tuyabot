@@ -300,10 +300,15 @@ async def _toggle(update: Update, context: ContextTypes.DEFAULT_TYPE, on: bool) 
             actor_kind=principal.actor_kind,
         )
 
+    actor_label = principal.label
+    if not actor_label or actor_label == str(principal.actor_id):
+        actor_label = getattr(update.effective_user, "full_name", None)
+
     logs.log_activity(
         device_id=device["id"],
         user_id=principal.actor_id,
         actor="bot",
+        actor_label=actor_label,
         action="turn_on" if on else "turn_off",
         status="success" if result.get("success") else "failed",
         message=str(result.get("message", "")),

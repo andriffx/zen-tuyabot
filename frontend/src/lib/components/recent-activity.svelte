@@ -1,25 +1,11 @@
 <script lang="ts">
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card';
 	import { Badge } from '#lib/components/ui/badge';
+	import type { ActivityLog } from '#lib/api/types';
 	import { format } from '#lib/format';
+	import { describeActivity } from '#lib/log-table';
 
-	type ActivityRow = {
-		id: number;
-		device_label: string | null;
-		action: string;
-		status: string;
-		created_at: string;
-		actor: string;
-	};
-
-	let { items = [] }: { items: ActivityRow[] } = $props();
-
-	const actorLabel: Record<string, string> = {
-		ui: 'Dashboard',
-		bot: 'Bot',
-		api: 'API',
-		system: 'System'
-	};
+	let { items = [] }: { items: ActivityLog[] } = $props();
 </script>
 
 <Card>
@@ -30,18 +16,16 @@
 		{:else}
 			<ul class="divide-y">
 				{#each items as item (item.id)}
-					<li class="flex items-center justify-between gap-3 py-2 text-sm">
-						<div class="min-w-0">
-							<div class="truncate">
-								<span class="font-medium">{item.device_label ?? 'System'}</span>
-								— {item.action}
-							</div>
-							<div class="text-xs text-muted-foreground">
-								{actorLabel[item.actor] ?? item.actor} · {format.dateTime(item.created_at)}
+					{@const activity = describeActivity(item)}
+					<li class="flex items-start justify-between gap-3 py-2.5 text-sm">
+						<div class="min-w-0 space-y-1">
+							<div class="font-medium wrap-anywhere">{activity.title}</div>
+							<div class="text-xs text-muted-foreground wrap-anywhere">
+								{activity.user} · {activity.source} · {format.dateTime(item.created_at)}
 							</div>
 						</div>
-						<Badge variant={item.status === 'success' ? 'success' : 'destructive'}>
-							{item.status}
+						<Badge variant={activity.statusVariant}>
+							{activity.statusLabel}
 						</Badge>
 					</li>
 				{/each}

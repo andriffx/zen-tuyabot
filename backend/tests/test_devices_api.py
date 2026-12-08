@@ -6,8 +6,8 @@ from tuyabot.devices import controller as controller_module
 from tuyabot.devices import registry
 from tuyabot.infra import state_cache
 from tuyabot.settings import service as settings_service
+from tuyabot.storage.repos import audit, backup_runs, logs, role_devices, roles
 from tuyabot.storage.repos import devices as devices_repo
-from tuyabot.storage.repos import logs, role_devices, roles
 
 
 @pytest.fixture()
@@ -121,6 +121,7 @@ def test_control_turns_device_on_and_logs(client, login_as, device, fake_tuya, r
     rows = logs.recent_activities()
     assert rows[0]["action"] == "turn_on"
     assert rows[0]["actor"] == "ui"
+    assert rows[0]["actor_label"] == "tester"
 
 
 def test_device_response_uses_the_requesting_roles_watchdog_policy(client, login_as):
@@ -146,6 +147,50 @@ def test_device_response_uses_the_requesting_roles_watchdog_policy(client, login
     assert updated.json()["watchdog_will_arm"] is True
     assert client.get("/api/devices").json()["devices"][0]["watchdog_will_arm"] is True
 
+
+def test_log_pages_return_twenty_by_default_and_count_only_matching_rows(client, login_as, device):
+    login_as("superadmin")
+    for index in range(43):
+        device_id = device if index < 41 else None
+        logs.log_activity(
+            device_id=device_id, user_id=None, actor="system", action="turn_on", status="success",
+        )
+        audit.write("system", None, "System", "test", result="denied" if index < 41 else "ok")
+        if device_id is not None:
+            logs.log_power(device_id=device_id, power_w=10, voltage_v=220, current_a=0.05, switch_state=True, source="test")
+            logs.log_app_error(level="error", logger_name="test", message="test page")
+            backup_runs.record(f"backup-{index}.db", 1, "manual")
+
+    for path, query, key in (
+        ("/api/logs/activities", {"device_id": device}, "items"),
+        ("/api/logs/power", {"device_id": device}, "items"),
+        ("/api/logs/errors", {}, "items"),
+        ("/api/audit", {"result": "denied"}, "items"),
+        ("/api/backup", {}, "backups"),
+    ):
+        first = client.get(path, params=query).json()
+        second = client.get(path, params={**query, "limit": 30, "offset": 30}).json()
+        assert len(first[key]) == 20 and first["total"] == 41
+        assert len(second[key]) == 11 and second["total"] == 41
+        assert not {row["id"] for row in first[key]} & {row["id"] for row in second[key]}
+
+
+def test_activity_logs_resolve_legacy_users_by_source(client, login_as, ready_db):
+    from tuyabot.storage.repos import telegram_users, web_users
+
+    login_as("superadmin")
+    role_id = roles.get_by_slug("superadmin")["id"]
+    user_id = web_users.create("andri-web", "password-panjang", role_id)
+    telegram_users.upsert(user_id, role_id, label="Andri Telegram")
+
+    for actor, actor_id in (("ui", user_id), ("bot", user_id), ("api_key", user_id)):
+        logs.log_activity(device_id=None, user_id=actor_id, actor=actor, action="turn_on", status="success")
+
+    response = client.get("/api/logs/activities")
+    assert response.status_code == 200
+    assert {row["actor"]: row["actor_label"] for row in response.json()["items"]} == {
+        "ui": "andri-web", "bot": "Andri Telegram", "api_key": None,
+    }
 
 
 def test_unreachable_device_returns_failure_not_500(client, login_as, device, fake_tuya):
@@ -301,7 +346,6 @@ def test_superadmin_can_save_watchdog_settings_per_device(client, login_as, devi
     rejected = client.patch(url, json={"watchdog_settings": {"max_minutes": 5}})
     assert rejected.status_code == 403
     assert devices_repo.get_setting(device, "watchdog.max_minutes") == 10
-
 
 
 def test_device_manager_without_user_management_cannot_change_watchdog_roles(client, login_as, device):

@@ -107,7 +107,7 @@ export type ScanJob = {
 	error: string | null;
 };
 
-export type LogPage<T> = { items: T[]; limit?: number; offset?: number };
+export type LogPage<T> = { items: T[]; total: number; limit?: number; offset?: number };
 
 export type PowerLog = {
 	id: number;
@@ -129,6 +129,7 @@ export type ActivityLog = {
 	device_label: string | null;
 	user_id: number | null;
 	actor: string;
+	actor_label: string | null;
 	bot_id: number | null;
 	action: string;
 	status: string;

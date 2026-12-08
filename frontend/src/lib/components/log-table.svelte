@@ -1,5 +1,6 @@
 <script lang="ts" generics="T">
 	import { Button } from '#lib/components/ui/button';
+	import PageControls from '#lib/components/page-controls.svelte';
 	import { Skeleton } from '#lib/components/ui/skeleton';
 	import {
 		Table,
@@ -10,80 +11,84 @@
 		TableRow
 	} from '#lib/components/ui/table';
 	import type { LogFetcher } from '#lib/log-table';
-	import type { Snippet } from 'svelte';
-	import { ChevronLeft, ChevronRight, RefreshCw } from '@lucide/svelte';
+	import { defaultPageSize, pageCount } from '#lib/pagination';
+	import { untrack, type Snippet } from 'svelte';
+	import { RefreshCw } from '@lucide/svelte';
 
 	let {
 		fetcher,
 		columns,
-		limit = 50,
 		deviceId = $bindable<number | null>(null),
+		filterKey = '',
 		emptyText = 'No data yet.',
 		renderCell
 	}: {
 		fetcher: LogFetcher<T>;
 		columns: { key: string; label: string; class?: string }[];
-		limit?: number;
 		deviceId?: number | null;
+		filterKey?: string;
 		emptyText?: string;
 		renderCell: Snippet<[{ row: T & Record<string, unknown>; column: string }]>;
 	} = $props();
 
 	let items = $state<T[]>([]);
-	let loading = $state(false);
+	let loading = $state(true);
 	let error = $state<string | null>(null);
-	let hasNext = $state(false);
-	let offset = $state(0);
-	let busy = $state(false);
+	let total = $state(0);
+	let page = $state(1);
+	let pageSize = $state(defaultPageSize);
+	let requestSeq = 0;
 
 	async function load() {
+		const seq = ++requestSeq;
 		loading = true;
 		error = null;
 		try {
 			const response = await fetcher({
-				limit,
-				offset,
+				limit: pageSize,
+				offset: (page - 1) * pageSize,
 				...(deviceId !== null ? { deviceId } : {})
 			});
+			if (seq !== requestSeq) return;
+			total = response.total;
+			const lastPage = pageCount(total, pageSize);
+			if (page > lastPage) {
+				page = lastPage;
+				void load();
+				return;
+			}
 			items = response.items;
-			// A full page may have more; a short page is the end.
-			hasNext = response.items.length === limit;
 		} catch (failure) {
+			if (seq !== requestSeq) return;
 			error = failure instanceof Error ? failure.message : 'Could not load data';
 			items = [];
-			hasNext = false;
+			total = 0;
 		} finally {
-			loading = false;
+			if (seq === requestSeq) loading = false;
 		}
 	}
 
-	async function next() {
-		if (!hasNext || busy) return;
-		busy = true;
-		offset += limit;
-		await load();
-		busy = false;
-	}
-
-	async function prev() {
-		if (offset === 0 || busy) return;
-		busy = true;
-		offset = Math.max(0, offset - limit);
-		await load();
-		busy = false;
-	}
-
-	// Reload when the device filter changes, and once on mount.
-	let currentDevice = $state(deviceId);
-	$effect(() => {
-		if (currentDevice !== deviceId) {
-			currentDevice = deviceId;
-			offset = 0;
-			void load();
-		}
-	});
-	$effect(() => {
+	function goToPage(next: number) {
+		if (next === page) return;
+		page = next;
 		void load();
+	}
+
+	function changePageSize(next: number) {
+		if (next === pageSize) return;
+		pageSize = next;
+		page = 1;
+		void load();
+	}
+
+	// Page changes load on demand. Only filters reset the page in this effect.
+	$effect(() => {
+		void deviceId;
+		void filterKey;
+		untrack(() => {
+			page = 1;
+			void load();
+		});
 	});
 
 	export function reload() {
@@ -92,8 +97,7 @@
 </script>
 
 <div class="space-y-3">
-	<div class="flex items-center justify-between">
-		<p class="text-xs text-muted-foreground">{items.length} rows · offset {offset}</p>
+	<div class="flex justify-end">
 		<Button variant="outline" size="sm" onclick={load} disabled={loading}>
 			<RefreshCw class="size-4" />
 			Refresh
@@ -135,15 +139,6 @@
 			</Table>
 		</div>
 
-		<div class="flex items-center justify-between">
-			<Button variant="outline" size="sm" onclick={prev} disabled={busy || offset === 0}>
-				<ChevronLeft class="size-4" />
-				Previous
-			</Button>
-			<Button variant="outline" size="sm" onclick={next} disabled={busy || !hasNext}>
-				Next
-				<ChevronRight class="size-4" />
-			</Button>
-		</div>
+		<PageControls {total} {page} {pageSize} disabled={loading} onPageChange={goToPage} onPageSizeChange={changePageSize} />
 	{/if}
 </div>

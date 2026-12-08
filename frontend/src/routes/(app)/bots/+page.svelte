@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PaginatedList from '#lib/components/paginated-list.svelte';
 	import { Badge } from '#lib/components/ui/badge';
 	import { Button } from '#lib/components/ui/button';
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card';
@@ -155,79 +156,83 @@
 		</div>
 	</div>
 
-	{#if error}
-		<div class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
-			{error}
-			<Button variant="link" size="sm" onclick={load}>Try again</Button>
-		</div>
-	{:else if loading}
-		<div class="grid gap-4 md:grid-cols-2">
-			{#each Array(2) as _, index (index)}
-				<Skeleton class="h-44 w-full rounded-xl" />
-			{/each}
-		</div>
-	{:else if bots.length === 0}
-		<div class="rounded-lg border border-dashed p-10 text-center">
-			<p class="text-sm text-muted-foreground">No Telegram bots have been added.</p>
-			{#if canManage}
-				<Button class="mt-3" onclick={() => (createOpen = true)}>Add your first bot</Button>
+	<PaginatedList items={bots} loading={loading || Boolean(error)}>
+		{#snippet children(visibleItems)}
+			{#if error}
+				<div class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
+					{error}
+					<Button variant="link" size="sm" onclick={load}>Try again</Button>
+				</div>
+			{:else if loading}
+				<div class="grid gap-4 md:grid-cols-2">
+					{#each Array(2) as _, index (index)}
+						<Skeleton class="h-44 w-full rounded-xl" />
+					{/each}
+				</div>
+			{:else if bots.length === 0}
+				<div class="rounded-lg border border-dashed p-10 text-center">
+					<p class="text-sm text-muted-foreground">No Telegram bots have been added.</p>
+					{#if canManage}
+						<Button class="mt-3" onclick={() => (createOpen = true)}>Add your first bot</Button>
+					{/if}
+				</div>
+			{:else}
+				<div class="grid gap-4 md:grid-cols-2">
+					{#each visibleItems as bot (bot.id)}
+						<Card>
+							<CardHeader class="flex flex-row items-start justify-between gap-2">
+								<div class="min-w-0">
+									<CardTitle class="truncate text-base">{bot.label}</CardTitle>
+									<p class="mt-1 text-xs text-muted-foreground">
+										{bot.bot_username ?? 'Username unknown'}
+									</p>
+								</div>
+								<Badge variant={statusVariant(bot.runtime_status)} class="capitalize">
+									{bot.runtime_status.replaceAll('_', ' ')}
+								</Badge>
+							</CardHeader>
+							<CardContent class="space-y-3 text-sm">
+								<div class="flex items-center gap-2">
+									<Switch
+										checked={bot.enabled}
+										disabled={!canManage || busyId === bot.id}
+										onCheckedChange={(checked) => toggle(bot, checked === true)}
+									/>
+									<span class="text-xs text-muted-foreground">
+										{bot.enabled ? 'Active' : 'Inactive'}
+									</span>
+									<span class="ml-auto text-xs text-muted-foreground">
+										Last successful check: {format.dateTime(bot.last_ok_at)}
+									</span>
+								</div>
+
+								{#if bot.last_error}
+									<details class="rounded bg-destructive/5 p-2">
+										<summary class="cursor-pointer text-xs font-medium text-destructive">
+											Last error
+										</summary>
+										<pre class="mt-1 overflow-x-auto whitespace-pre-wrap font-mono text-[11px]">{bot.last_error}</pre>
+									</details>
+								{/if}
+
+								{#if canManage}
+									<div class="flex flex-wrap gap-2">
+										<Button size="sm" variant="outline" onclick={() => test(bot)} disabled={busyId === bot.id}>
+											Test
+										</Button>
+										<Button size="sm" variant="outline" onclick={() => openToken(bot)}>Replace token</Button>
+										<Button size="sm" variant="ghost" onclick={() => remove(bot)}>
+											<Trash2 class="size-4" />
+										</Button>
+									</div>
+								{/if}
+							</CardContent>
+						</Card>
+					{/each}
+				</div>
 			{/if}
-		</div>
-	{:else}
-		<div class="grid gap-4 md:grid-cols-2">
-			{#each bots as bot (bot.id)}
-				<Card>
-					<CardHeader class="flex flex-row items-start justify-between gap-2">
-						<div class="min-w-0">
-							<CardTitle class="truncate text-base">{bot.label}</CardTitle>
-							<p class="mt-1 text-xs text-muted-foreground">
-								{bot.bot_username ?? 'Username unknown'}
-							</p>
-						</div>
-						<Badge variant={statusVariant(bot.runtime_status)} class="capitalize">
-							{bot.runtime_status.replaceAll('_', ' ')}
-						</Badge>
-					</CardHeader>
-					<CardContent class="space-y-3 text-sm">
-						<div class="flex items-center gap-2">
-							<Switch
-								checked={bot.enabled}
-								disabled={!canManage || busyId === bot.id}
-								onCheckedChange={(checked) => toggle(bot, checked === true)}
-							/>
-							<span class="text-xs text-muted-foreground">
-								{bot.enabled ? 'Active' : 'Inactive'}
-							</span>
-							<span class="ml-auto text-xs text-muted-foreground">
-								Last successful check: {format.dateTime(bot.last_ok_at)}
-							</span>
-						</div>
-
-						{#if bot.last_error}
-							<details class="rounded bg-destructive/5 p-2">
-								<summary class="cursor-pointer text-xs font-medium text-destructive">
-									Last error
-								</summary>
-								<pre class="mt-1 overflow-x-auto whitespace-pre-wrap font-mono text-[11px]">{bot.last_error}</pre>
-							</details>
-						{/if}
-
-						{#if canManage}
-							<div class="flex flex-wrap gap-2">
-								<Button size="sm" variant="outline" onclick={() => test(bot)} disabled={busyId === bot.id}>
-									Test
-								</Button>
-								<Button size="sm" variant="outline" onclick={() => openToken(bot)}>Replace token</Button>
-								<Button size="sm" variant="ghost" onclick={() => remove(bot)}>
-									<Trash2 class="size-4" />
-								</Button>
-							</div>
-						{/if}
-					</CardContent>
-				</Card>
-			{/each}
-		</div>
-	{/if}
+		{/snippet}
+	</PaginatedList>
 </div>
 
 <Dialog bind:open={createOpen}>

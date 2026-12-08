@@ -1,71 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { audit, createLogState } from './log-table';
+import { audit, describeActivity } from './log-table';
 
-describe('createLogState', () => {
-	it('pages with a fixed size and stops at a short page', async () => {
-		const calls: { limit: number; offset: number }[] = [];
-		const fetcher = async (query: { limit: number; offset: number }) => {
-			calls.push({ limit: query.limit, offset: query.offset });
-			// A full page means "maybe more"; a short page means "this is the end".
-			return {
-				items:
-					query.offset >= 50
-						? []
-						: Array.from({ length: query.limit }, (_, index) => ({ id: index }))
-			};
-		};
-		const table = createLogState<{ id: number }>(50);
+describe('describeActivity', () => {
+	const row = {
+		device_name: 'air', device_label: 'Air', action: 'turn_on', status: 'success',
+		actor: 'bot', actor_label: 'AndriTech', user_id: 123
+	};
 
-		await table.load(fetcher);
-		expect(table.items).toHaveLength(50);
-		expect(table.hasNext).toBe(true);
-
-		await table.next(fetcher);
-		expect(calls[1].offset).toBe(50);
-		expect(table.items).toHaveLength(0);
-		expect(table.hasNext).toBe(false);
-
-		// next() at the end is a no-op, not another request.
-		await table.next(fetcher);
-		expect(calls).toHaveLength(2);
+	it('shows the device, action, user and channel', () => {
+		expect(describeActivity(row)).toMatchObject({
+			title: 'Air - Dinyalakan', user: 'AndriTech', source: 'Telegram Bot', statusVariant: 'success'
+		});
+		expect(describeActivity({ ...row, actor: 'ui', action: 'turn_off' })).toMatchObject({
+			title: 'Air - Dimatikan', source: 'Web'
+		});
 	});
 
-	it('device filter resets to the first page', async () => {
-		const calls: { offset: number; deviceId?: number }[] = [];
-		const fetcher = async (query: { offset: number; deviceId?: number }) => {
-			calls.push({ offset: query.offset, deviceId: query.deviceId });
-			return { items: [{ id: 1 }] };
-		};
-		const table = createLogState<{ id: number }>(50);
-
-		await table.load(fetcher);
-		await table.next(fetcher);
-		await table.setDevice(fetcher, 3);
-
-		expect(calls.at(-1)).toEqual({ offset: 0, deviceId: 3 });
-		expect(table.deviceId).toBe(3);
-	});
-
-	it('prev clamps at the first page', async () => {
-		const calls: number[] = [];
-		const fetcher = async (query: { offset: number }) => {
-			calls.push(query.offset);
-			return { items: [{ id: 1 }] };
-		};
-		const table = createLogState<{ id: number }>();
-		await table.load(fetcher);
-		await table.prev(fetcher);
-		expect(calls).toEqual([0]);
-	});
-
-	it('surfaces a fetch failure without keeping stale rows', async () => {
-		const fetcher = async () => {
-			throw new Error('Gagal memuat data dari server');
-		};
-		const table = createLogState<{ id: number }>();
-		await table.load(fetcher);
-		expect(table.error).toBe('Gagal memuat data dari server');
-		expect(table.items).toEqual([]);
+	it('keeps failures and unknown user names clear', () => {
+		expect(describeActivity({ ...row, status: 'failed', actor_label: null })).toMatchObject({
+			title: 'Air - Gagal dinyalakan', user: 'Telegram ID 123', statusVariant: 'destructive'
+		});
+		expect(describeActivity({ ...row, actor: 'system', action: 'watchdog_off', actor_label: null, user_id: null })).toMatchObject({
+			title: 'Air - Dimatikan otomatis', user: 'Watchdog', source: 'System'
+		});
 	});
 });
 

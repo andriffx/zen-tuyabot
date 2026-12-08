@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PaginatedList from '#lib/components/paginated-list.svelte';
 	import { page } from '$app/state';
 	import { Badge } from '#lib/components/ui/badge';
 	import { Button } from '#lib/components/ui/button';
@@ -187,39 +188,43 @@
 				{#if devices.length === 0}
 					<p class="text-sm text-muted-foreground">No devices available.</p>
 				{:else}
-					<table class="w-full text-sm">
-						<thead>
-							<tr class="border-b text-left text-xs text-muted-foreground">
-								<th class="pb-2">Device</th>
-								<th class="pb-2 text-center">View</th>
-								<th class="pb-2 text-center">Turn on</th>
-								<th class="pb-2 text-center">Turn off</th>
-							</tr>
-						</thead>
-						<tbody>
-							{#each devices as device (device.id)}
-								<tr class="border-b last:border-0">
-									<td class="py-2">{device.label}</td>
-									{#each ['can_view', 'can_on', 'can_off'] as right (right)}
-										<td class="py-2 text-center">
-											<input
-												type="checkbox"
-												class="size-4"
-												checked={access[device.id]?.[right as 'can_view']}
-												disabled={!canManage}
-												onchange={(event) => {
-													access[device.id] = {
-														...access[device.id],
-														[right]: (event.currentTarget as HTMLInputElement).checked
-													};
-												}}
-											/>
-										</td>
+					<PaginatedList items={devices}>
+						{#snippet children(visibleItems)}
+							<table class="w-full text-sm">
+								<thead>
+									<tr class="border-b text-left text-xs text-muted-foreground">
+										<th class="pb-2">Device</th>
+										<th class="pb-2 text-center">View</th>
+										<th class="pb-2 text-center">Turn on</th>
+										<th class="pb-2 text-center">Turn off</th>
+									</tr>
+								</thead>
+								<tbody>
+									{#each visibleItems as device (device.id)}
+										<tr class="border-b last:border-0">
+											<td class="py-2">{device.label}</td>
+											{#each ['can_view', 'can_on', 'can_off'] as right (right)}
+												<td class="py-2 text-center">
+													<input
+														type="checkbox"
+														class="size-4"
+														checked={access[device.id]?.[right as 'can_view']}
+														disabled={!canManage}
+														onchange={(event) => {
+															access[device.id] = {
+																...access[device.id],
+																[right]: (event.currentTarget as HTMLInputElement).checked
+															};
+														}}
+													/>
+												</td>
+											{/each}
+										</tr>
 									{/each}
-								</tr>
-							{/each}
-						</tbody>
-					</table>
+								</tbody>
+							</table>
+						{/snippet}
+					</PaginatedList>
 					<p class="mt-2 text-xs text-muted-foreground">
 						View makes the device visible to this role. Turn on and Turn off can be granted separately.
 					</p>

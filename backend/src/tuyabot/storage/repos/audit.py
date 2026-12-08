@@ -74,7 +74,7 @@ def _record_failure(action: str, exc: BaseException) -> None:
         logger.exception("[AUDIT] Juga gagal mencatat kegagalan audit")
 
 
-def list_page(
+def page(
     *,
     limit: int = 50,
     offset: int = 0,
@@ -85,7 +85,8 @@ def list_page(
     request_id: str | None = None,
     since: str | None = None,
     until: str | None = None,
-) -> list[dict[str, Any]]:
+    include_total: bool = True,
+) -> tuple[list[dict[str, Any]], int]:
     clauses: list[str] = []
     params: list[Any] = []
     for column, value in (
@@ -105,10 +106,15 @@ def list_page(
         clauses.append("at <= ?")
         params.append(until)
     where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
-    params.extend([max(1, min(limit, 200)), max(0, offset)])
-
     with db.connection() as cur:
-        cur.execute(f"SELECT * FROM audit_logs{where} ORDER BY at DESC, id DESC LIMIT ? OFFSET ?", params)
+        total = 0
+        if include_total:
+            cur.execute(f"SELECT COUNT(*) FROM audit_logs{where}", params)
+            total = cur.fetchone()[0]
+        cur.execute(
+            f"SELECT * FROM audit_logs{where} ORDER BY at DESC, id DESC LIMIT ? OFFSET ?",
+            [*params, max(1, min(limit, 200)), max(0, offset)],
+        )
         rows = []
         for row in cur.fetchall():
             data = dict(row)
@@ -118,7 +124,12 @@ def list_page(
                 except ValueError:
                     pass
             rows.append(data)
-        return rows
+        return rows, total
+
+
+def list_page(**filters: Any) -> list[dict[str, Any]]:
+    rows, _ = page(include_total=False, **filters)
+    return rows
 
 
 def prune(retention_days: int) -> int:

@@ -147,6 +147,7 @@ class Watchdog:
             device_id=device["id"],
             user_id=None,
             actor="system",
+            actor_label="Watchdog",
             action="watchdog_off",
             status="success" if result.get("success") else "failed",
             message=reason,

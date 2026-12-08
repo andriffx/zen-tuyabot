@@ -1,5 +1,5 @@
 import { get, post } from './client';
-import type { AuditEntry, Health, MaintenanceState, Stats } from './types';
+import type { AuditEntry, Health, LogPage, MaintenanceState, Stats } from './types';
 
 export type AuditQuery = {
 	limit?: number;
@@ -27,7 +27,7 @@ export const systemApi = {
 			if (value !== undefined && value !== null && value !== '') search.set(key, String(value));
 		}
 		const rendered = search.toString();
-		return get<{ items: AuditEntry[]; limit: number; offset: number }>(
+		return get<LogPage<AuditEntry>>(
 			`/api/audit${rendered ? `?${rendered}` : ''}`
 		);
 	}

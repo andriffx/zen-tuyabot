@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PaginatedList from '#lib/components/paginated-list.svelte';
 	import { Button } from '#lib/components/ui/button';
 	import { Skeleton } from '#lib/components/ui/skeleton';
 	import ConfirmControl from '#lib/components/confirm-control.svelte';
@@ -128,37 +129,41 @@
 		</div>
 	</div>
 
-	{#if loadError}
-		<div class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
-			{loadError}
-			<Button variant="link" size="sm" onclick={load}>Try again</Button>
-		</div>
-	{:else if loading}
-		<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-			{#each Array(3) as _, index (index)}
-				<Skeleton class="h-48 w-full rounded-xl" />
-			{/each}
-		</div>
-	{:else if views.length === 0}
-		<div class="rounded-lg border border-dashed p-10 text-center">
-			<p class="text-sm text-muted-foreground">No devices have been added.</p>
-			{#if canManage}
-				<Button class="mt-3" onclick={openCreate}>Add your first device</Button>
+	<PaginatedList items={views} loading={loading || Boolean(loadError)}>
+		{#snippet children(visibleItems)}
+			{#if loadError}
+				<div class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
+					{loadError}
+					<Button variant="link" size="sm" onclick={load}>Try again</Button>
+				</div>
+			{:else if loading}
+				<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+					{#each Array(3) as _, index (index)}
+						<Skeleton class="h-48 w-full rounded-xl" />
+					{/each}
+				</div>
+			{:else if views.length === 0}
+				<div class="rounded-lg border border-dashed p-10 text-center">
+					<p class="text-sm text-muted-foreground">No devices have been added.</p>
+					{#if canManage}
+						<Button class="mt-3" onclick={openCreate}>Add your first device</Button>
+					{/if}
+				</div>
+			{:else}
+				<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+					{#each visibleItems as device (device.id)}
+						<DeviceCard
+							{device}
+							{canControl}
+							busy={busyId === device.id}
+							onToggle={requestToggle}
+							onEdit={canManage ? openEdit : undefined}
+						/>
+					{/each}
+				</div>
 			{/if}
-		</div>
-	{:else}
-		<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-			{#each views as device (device.id)}
-				<DeviceCard
-					{device}
-					{canControl}
-					busy={busyId === device.id}
-					onToggle={requestToggle}
-					onEdit={canManage ? openEdit : undefined}
-				/>
-			{/each}
-		</div>
-	{/if}
+		{/snippet}
+	</PaginatedList>
 </div>
 
 <DeviceDialog

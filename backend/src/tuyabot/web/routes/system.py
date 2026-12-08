@@ -77,7 +77,7 @@ async def toggle_maintenance(
 
 @router.get("/audit")
 async def read_audit(
-    limit: int = Query(default=50),
+    limit: int = Query(default=20),
     offset: int = Query(default=0),
     actor_kind: str | None = Query(default=None),
     action: str | None = Query(default=None),
@@ -88,7 +88,7 @@ async def read_audit(
     until: str | None = Query(default=None),
     principal: Principal = Depends(require("monitoring")),
 ) -> dict[str, Any]:
-    rows = audit.list_page(
+    rows, total = audit.page(
         limit=limit,
         offset=offset,
         actor_kind=actor_kind,
@@ -99,4 +99,4 @@ async def read_audit(
         since=since,
         until=until,
     )
-    return {"items": rows, "limit": limit, "offset": offset}
+    return {"items": rows, "total": total, "limit": limit, "offset": offset}

@@ -3,28 +3,23 @@
 	import DeviceFilter from '#lib/components/device-filter.svelte';
 	import LogTable from '#lib/components/log-table.svelte';
 	import { logsApi } from '#lib/api';
-	import type { ActivityLog } from '#lib/api/types';
 	import { format } from '#lib/format';
+	import { describeActivity, type LogQuery } from '#lib/log-table';
 
 	let deviceId = $state<number | null>(null);
-	const fetcher = (query: { limit: number; offset: number; deviceId?: number }) =>
-		logsApi.activities(query);
+	const fetcher = async (query: LogQuery) => {
+		const response = await logsApi.activities(query);
+		return { ...response, items: response.items.map((row) => ({ ...row, ...describeActivity(row) })) };
+	};
 
 	const columns = [
-		{ key: 'created_at', label: 'Time', class: 'whitespace-nowrap text-xs' },
-		{ key: 'device_label', label: 'Device' },
-		{ key: 'actor', label: 'Aktor' },
-		{ key: 'action', label: 'Action' },
+		{ key: 'title', label: 'Activity', class: 'min-w-36 font-medium whitespace-normal wrap-anywhere' },
+		{ key: 'user', label: 'Triggered by', class: 'min-w-28 whitespace-normal wrap-anywhere' },
+		{ key: 'source', label: 'Source', class: 'whitespace-nowrap' },
 		{ key: 'status', label: 'Status' },
-		{ key: 'message', label: 'Message', class: 'text-xs text-muted-foreground' }
+		{ key: 'created_at', label: 'Time', class: 'whitespace-nowrap text-xs' },
+		{ key: 'message', label: 'Details', class: 'max-w-72 text-xs whitespace-normal wrap-anywhere text-muted-foreground' }
 	];
-
-	const actorLabel: Record<string, string> = {
-		ui: 'Dashboard',
-		bot: 'Bot',
-		api: 'API',
-		system: 'System'
-	};
 </script>
 
 <div class="space-y-4">
@@ -39,17 +34,13 @@
 	<LogTable {fetcher} {columns} bind:deviceId emptyText="No device control activity yet.">
 		{#snippet renderCell({ row, column })}
 			{#if column === 'created_at'}
-				{format.dateTime(row.created_at as string)}
-			{:else if column === 'actor'}
-				{actorLabel[String(row.actor)] ?? String(row.actor)}
+				{format.dateTime(row.created_at)}
 			{:else if column === 'status'}
-				<Badge variant={row.status === 'success' ? 'success' : 'destructive'}>
-					{String(row.status)}
+				<Badge variant={row.statusVariant}>
+					{row.statusLabel}
 				</Badge>
-			{:else if column === 'device_label'}
-				{String(row.device_label ?? '-')}
 			{:else}
-				{String(row[column] ?? '-')}
+				{String(row[column] || '—')}
 			{/if}
 		{/snippet}
 	</LogTable>

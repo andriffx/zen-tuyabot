@@ -10,32 +10,32 @@
 
 	import { Button } from '#lib/components/ui/button';
 	import { Input } from '#lib/components/ui/input';
-	import { Skeleton } from '#lib/components/ui/skeleton';
-	import {
-		Table,
-		TableBody,
-		TableCell,
-		TableHead,
-		TableHeader,
-		TableRow
-	} from '#lib/components/ui/table';
+	import LogTable from '#lib/components/log-table.svelte';
 	import { systemApi } from '#lib/api';
 	import type { AuditEntry } from '#lib/api/types';
 	import { format } from '#lib/format';
-	import { onMount } from 'svelte';
-	import { ChevronLeft, ChevronRight, RefreshCw } from '@lucide/svelte';
-
-	let entries = $state<AuditEntry[]>([]);
-	let loading = $state(true);
-	let error = $state<string | null>(null);
-	let offset = $state(0);
-	let hasNext = $state(false);
-	const limit = 50;
+	import type { LogQuery } from '#lib/log-table';
 
 	let result = $state('');
 	let action = $state('');
+	let appliedAction = $state('');
 	let actorKind = $state('');
 	let detail = $state<AuditEntry | null>(null);
+
+	const columns = [
+		{ key: 'at', label: 'Time', class: 'whitespace-nowrap text-xs' },
+		{ key: 'actor_label', label: 'Actor', class: 'text-xs' },
+		{ key: 'action', label: 'Action', class: 'font-mono text-xs' },
+		{ key: 'target_kind', label: 'Target', class: 'text-xs' },
+		{ key: 'result', label: 'Result' },
+		{ key: 'detail', label: '' }
+	];
+	const filterKey = $derived(JSON.stringify([result, appliedAction, actorKind]));
+	const fetcher = ({ limit, offset }: LogQuery) =>
+		systemApi.audit({
+			limit, offset, result: result || undefined, action: appliedAction || undefined,
+			actor_kind: actorKind || undefined
+		});
 
 	const resultOptions = [
 		{ value: 'all', label: 'all' },
@@ -51,51 +51,13 @@
 		{ value: 'system', label: 'system' }
 	];
 
-	// Guards against a slow earlier request overwriting a newer one: typing in the
-	// Action box fires on every keystroke, and responses can arrive out of order.
-	let requestSeq = 0;
-
-	async function load() {
-		const seq = ++requestSeq;
-		loading = true;
-		error = null;
-		try {
-			const response = await systemApi.audit({
-				limit,
-				offset,
-				result: result || undefined,
-				action: action || undefined,
-				actor_kind: actorKind || undefined
-			});
-			if (seq !== requestSeq) return; // a newer request superseded this one
-			entries = response.items;
-			hasNext = response.items.length === limit;
-		} catch (failure) {
-			if (seq !== requestSeq) return;
-			error = failure instanceof Error ? failure.message : 'Could not load the audit log';
-			entries = [];
-			hasNext = false;
-		} finally {
-			if (seq === requestSeq) loading = false;
-		}
-	}
-
-	function applyFilters() {
-		offset = 0;
-		void load();
-	}
-
-	// The Action box filters by substring, so a request per keystroke is waste and
-	// makes out-of-order responses likely. Debounce, and still guard in load().
 	let actionTimer: ReturnType<typeof setTimeout> | undefined;
 	function applyActionFilter() {
 		clearTimeout(actionTimer);
-		actionTimer = setTimeout(applyFilters, 250);
+		actionTimer = setTimeout(() => (appliedAction = action), 250);
 	}
 
 	$effect(() => () => clearTimeout(actionTimer));
-
-	onMount(load);
 </script>
 
 <div class="space-y-3">
@@ -108,7 +70,6 @@
 				value={result || 'all'}
 				onValueChange={(next) => {
 					result = next === 'all' ? '' : (next ?? '');
-					applyFilters();
 				}}
 			>
 				<SelectTrigger size="sm" class="min-w-28">
@@ -130,7 +91,6 @@
 				value={actorKind || 'all'}
 				onValueChange={(next) => {
 					actorKind = next === 'all' ? '' : (next ?? '');
-					applyFilters();
 				}}
 			>
 				<SelectTrigger size="sm" class="min-w-32">
@@ -154,93 +114,30 @@
 			/>
 		</label>
 
-		<Button variant="outline" size="sm" onclick={load} disabled={loading}>
-			<RefreshCw class="size-4" />
-			Refresh
-		</Button>
 	</div>
 
-	{#if error}
-		<div class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
-			{error}
-			<Button variant="link" size="sm" onclick={load}>Try again</Button>
-		</div>
-	{:else if loading && entries.length === 0}
-		<Skeleton class="h-48 w-full rounded-xl" />
-	{:else if entries.length === 0}
-		<div class="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-			No audit entries match these filters.
-		</div>
-	{:else}
-		<div class="overflow-x-auto rounded-md border">
-			<Table>
-				<TableHeader>
-					<TableRow>
-						<TableHead class="whitespace-nowrap text-xs">Time</TableHead>
-						<TableHead>Aktor</TableHead>
-						<TableHead>Action</TableHead>
-						<TableHead>Target</TableHead>
-						<TableHead>Hasil</TableHead>
-						<TableHead></TableHead>
-					</TableRow>
-				</TableHeader>
-				<TableBody>
-					{#each entries as entry (entry.id)}
-						<TableRow>
-							<TableCell class="whitespace-nowrap text-xs">
-								{format.dateTime(entry.at)}
-							</TableCell>
-							<TableCell class="text-xs">
-								{entry.actor_label ?? entry.actor_kind}
-							</TableCell>
-							<TableCell class="font-mono text-xs">{entry.action}</TableCell>
-							<TableCell class="text-xs">
-								{entry.target_kind ?? '-'}
-								{#if entry.target_id}
-									<span class="font-mono">#{entry.target_id}</span>
-								{/if}
-							</TableCell>
-							<TableCell>
-								<Badge variant={entry.result === 'ok' ? 'success' : entry.result === 'denied' ? 'warning' : 'destructive'}>
-									{entry.result}
-								</Badge>
-							</TableCell>
-							<TableCell>
-								<Button variant="ghost" size="sm" onclick={() => (detail = entry)}>Details</Button>
-							</TableCell>
-						</TableRow>
-					{/each}
-				</TableBody>
-			</Table>
-		</div>
-
-		<div class="flex items-center justify-between">
-			<Button
-				variant="outline"
-				size="sm"
-				disabled={offset === 0 || loading}
-				onclick={() => {
-					offset = Math.max(0, offset - limit);
-					void load();
-				}}
-			>
-				<ChevronLeft class="size-4" />
-				Previous
-			</Button>
-			<Button
-				variant="outline"
-				size="sm"
-				disabled={!hasNext || loading}
-				onclick={() => {
-					offset += limit;
-					void load();
-				}}
-			>
-				Next
-				<ChevronRight class="size-4" />
-			</Button>
-		</div>
-	{/if}
+	<LogTable {fetcher} {columns} {filterKey} emptyText="No audit entries match these filters.">
+		{#snippet renderCell({ row, column })}
+			{#if column === 'at'}
+				{format.dateTime(row.at)}
+			{:else if column === 'actor_label'}
+				{row.actor_label ?? row.actor_kind}
+			{:else if column === 'action'}
+				{row.action}
+			{:else if column === 'target_kind'}
+				{row.target_kind ?? '-'}
+				{#if row.target_id}
+					<span class="font-mono">#{row.target_id}</span>
+				{/if}
+			{:else if column === 'result'}
+				<Badge variant={row.result === 'ok' ? 'success' : row.result === 'denied' ? 'warning' : 'destructive'}>
+					{row.result}
+				</Badge>
+			{:else if column === 'detail'}
+				<Button variant="ghost" size="sm" onclick={() => (detail = row)}>Details</Button>
+			{/if}
+		{/snippet}
+	</LogTable>
 </div>
 
 <svelte:window

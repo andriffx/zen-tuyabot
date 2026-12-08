@@ -1,86 +1,45 @@
-export type LogQuery = { limit: number; offset: number; deviceId?: number };
+import type { ActivityLog, LogPage } from '#lib/api/types';
 
-export type LogFetcher<T> = (query: LogQuery) => Promise<{ items: T[] }>;
+const activityActions: Record<string, [success: string, failed: string]> = {
+	turn_on: ['Dinyalakan', 'Gagal dinyalakan'],
+	turn_off: ['Dimatikan', 'Gagal dimatikan'],
+	watchdog_off: ['Dimatikan otomatis', 'Gagal dimatikan otomatis']
+};
 
-/**
- * Pure pagination state machine shared by the three log pages.
- *
- * Deliberately rune-free so it can be unit-tested without a component and
- * reused from both `.ts` and `.svelte.ts` modules.
- */
-export function createLogState<T>(limit = 50) {
-	let items: T[] = [];
-	let loading = false;
-	let error: string | null = null;
-	let hasNext = false;
-	let offset = 0;
-	let deviceId: number | null = null;
+const activitySources: Record<string, string> = {
+	ui: 'Web', web: 'Web', bot: 'Telegram Bot', telegram: 'Telegram Bot',
+	api: 'API', api_key: 'API', system: 'System'
+};
 
+export function describeActivity(
+	row: Pick<ActivityLog, 'device_name' | 'device_label' | 'actor' | 'actor_label' | 'user_id' | 'action' | 'status'>
+) {
+	const failed = row.status === 'failed';
+	const success = row.status === 'success';
+	const statusVariant: 'success' | 'destructive' | 'secondary' = success ? 'success' : failed ? 'destructive' : 'secondary';
+	const action = activityActions[row.action]?.[failed ? 1 : 0] ?? row.action.replaceAll('_', ' ');
+	const source = activitySources[row.actor] ?? 'Unknown';
+	const device = row.device_label ?? row.device_name ?? 'Unknown device';
+	let user = row.actor_label?.trim();
+	if (!user) {
+		if (row.actor === 'system') user = row.action === 'watchdog_off' ? 'Watchdog' : 'System';
+		else if (row.user_id != null) {
+			const prefix = source === 'Telegram Bot' ? 'Telegram ID ' : source === 'API' ? 'API key #' : 'User #';
+			user = `${prefix}${row.user_id}`;
+		} else user = 'Unknown user';
+	}
 	return {
-		get items() {
-			return items;
-		},
-		get loading() {
-			return loading;
-		},
-		get error() {
-			return error;
-		},
-		get hasNext() {
-			return hasNext;
-		},
-		get offset() {
-			return offset;
-		},
-		get deviceId() {
-			return deviceId;
-		},
-		get limit() {
-			return limit;
-		},
-
-		async load(fetcher: LogFetcher<T>): Promise<void> {
-			loading = true;
-			error = null;
-			try {
-				const response = await fetcher({
-					limit,
-					offset,
-					...(deviceId !== null ? { deviceId } : {})
-				});
-				items = response.items;
-				// A full page may have more; a short page is the end.
-				hasNext = response.items.length === limit;
-			} catch (failure) {
-				error = failure instanceof Error ? failure.message : 'Could not load data';
-				items = [];
-				hasNext = false;
-			} finally {
-				loading = false;
-			}
-		},
-
-		async next(fetcher: LogFetcher<T>): Promise<void> {
-			if (!hasNext) return;
-			offset += limit;
-			await this.load(fetcher);
-		},
-
-		async prev(fetcher: LogFetcher<T>): Promise<void> {
-			if (offset === 0) return;
-			offset = Math.max(0, offset - limit);
-			await this.load(fetcher);
-		},
-
-		async setDevice(fetcher: LogFetcher<T>, nextDeviceId: number | null): Promise<void> {
-			deviceId = nextDeviceId;
-			offset = 0;
-			await this.load(fetcher);
-		}
+		title: `${device} - ${action}`,
+		user,
+		source,
+		statusLabel: success ? 'Success' : failed ? 'Failed' : 'Unknown',
+		statusVariant
 	};
 }
 
-export type LogState<T> = ReturnType<typeof createLogState<T>>;
+export type LogQuery = { limit: number; offset: number; deviceId?: number };
+
+export type LogFetcher<T> = (query: LogQuery) => Promise<LogPage<T>>;
 
 export type AuditQuery = {
 	actor_kind?: string;

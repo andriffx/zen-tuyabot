@@ -92,7 +92,7 @@
 		</SidebarContent>
 	</Sidebar>
 
-	<main class="flex min-h-svh flex-1 flex-col">
+	<main class="flex min-h-svh min-w-0 flex-1 flex-col">
 		<header class="sticky top-0 z-10 flex h-14 items-center gap-3 border-b bg-background/95 px-4 backdrop-blur">
 			<SidebarTrigger />
 			<div class="ml-auto flex items-center gap-2">

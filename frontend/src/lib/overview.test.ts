@@ -97,9 +97,15 @@ describe('overview.build', () => {
 	it('caps the activity list at eight entries', () => {
 		const activities = Array.from({ length: 12 }, (_, index) => ({
 			id: index,
+			device_id: 1,
+			device_name: 'a',
 			device_label: 'A',
+			user_id: 1,
+			actor_label: 'Andri',
+			bot_id: null,
 			action: 'turn_on',
 			status: 'success',
+			message: null,
 			created_at: '2026-11-18 10:00:00',
 			actor: 'ui'
 		}));

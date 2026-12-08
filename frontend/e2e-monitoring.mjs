@@ -76,8 +76,9 @@ for (const [path, heading, emptyText] of [
 	await page.waitForTimeout(1500);
 	const text = await page.locator('body').innerText();
 	check(`${path}: heading`, text.includes(heading));
-	check(`${path}: renders rows or an empty state`, text.includes(emptyText) || text.includes('rows'));
-	check(`${path}: pagination controls present`, text.includes('Next') || text.includes(emptyText));
+	check(`${path}: renders rows or an empty state`, text.includes(emptyText) || text.includes('Items per page'));
+	check(`${path}: defaults to 20 items per page`, text.includes(emptyText) ||
+		(await page.getByRole('combobox', { name: 'Items per page' }).innerText()).trim() === '20');
 	await snap(page, `40-${path.split('/').pop()}`);
 }
 
