@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { authApi, setupApi } from './auth';
 import { api, download, onReachability, onUnauthorized, setCsrfToken } from './client';
 
 function mockFetch(response: Response) {
@@ -21,6 +22,21 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.unstubAllGlobals());
+
+it.each([
+	{ path: '/api/auth/login', submit: authApi.login },
+	{ path: '/api/setup', submit: setupApi.run }
+])('refreshes the CSRF token before posting to $path', async ({ path, submit }) => {
+	const spy = mockFetch(json({})).mockResolvedValueOnce(json({ csrf_token: 'fresh' }));
+
+	await submit('admin', 'test-password');
+
+	expect(spy.mock.calls[0][0]).toBe('/api/auth/csrf');
+	expect(spy.mock.calls[0][1].method).toBe('GET');
+	expect(spy.mock.calls[1][0]).toBe(path);
+	expect(spy.mock.calls[1][1].method).toBe('POST');
+	expect(spy.mock.calls[1][1].headers['X-CSRF-Token']).toBe('fresh');
+});
 
 describe('api', () => {
 	it('sends credentials and the csrf header on mutations', async () => {
