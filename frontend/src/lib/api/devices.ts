@@ -6,7 +6,8 @@ import type {
 	DeviceStatus,
 	DeviceTemplates,
 	DeviceTestResult,
-	ScanJob
+	ScanJob,
+	WatchdogSettings
 } from './types';
 
 export type DevicePayload = {
@@ -22,6 +23,7 @@ export type DevicePayload = {
 	dps?: Record<string, number>;
 	features?: Record<string, boolean>;
 	watchdog_role_ids?: number[] | null;
+	watchdog_settings?: Partial<WatchdogSettings>;
 	access_roles?: number[];
 	is_active?: boolean;
 	sort_order?: number;

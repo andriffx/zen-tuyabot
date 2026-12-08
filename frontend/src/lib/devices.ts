@@ -1,4 +1,4 @@
-import type { Device, DeviceStatus, StreamDevice } from '#lib/api/types';
+import type { Device, DeviceStatus, StreamDevice, WatchdogSettings } from '#lib/api/types';
 import type { FieldError } from '#lib/api/errors';
 
 export type DeviceView = Device & { live: StreamDevice | null };
@@ -16,6 +16,7 @@ export type DeviceFormPayload = {
 	dps?: Record<string, number>;
 	features?: Record<string, boolean>;
 	watchdog_role_ids?: number[] | null;
+	watchdog_settings?: Partial<WatchdogSettings>;
 	access_roles?: number[];
 };
 
@@ -40,10 +41,8 @@ export const devices = {
 		return view.live?.switch_on ?? null;
 	},
 
-	/** Watchdog devices are shut off automatically, so a manual toggle needs a confirm. */
-	requiresConfirm(device: Pick<Device, 'features' | 'watchdog_role_ids'>, roleId?: number): boolean {
-		return Boolean(device.features?.watchdog) &&
-			(device.watchdog_role_ids == null || (roleId !== undefined && device.watchdog_role_ids.includes(roleId)));
+	requiresConfirm(device: Pick<Device, 'watchdog_will_arm'>, on: boolean): boolean {
+		return on && device.watchdog_will_arm === true;
 	},
 
 	/** Client-side validation; the server is still authoritative. */

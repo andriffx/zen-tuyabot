@@ -24,22 +24,10 @@ from ..storage.repos import devices as devices_repo
 
 logger = logging.getLogger(__name__)
 
-DEFAULTS = {
-    "watchdog.idle_watt": 200.0,
-    "watchdog.check_minutes": 3,
-    "watchdog.max_minutes": 30,
-    "watchdog.sample_count": 3,
-    "watchdog.sample_delay_seconds": 2.0,
-}
-
-
 class Watchdog:
     def __init__(self) -> None:
         self._tasks: dict[int, asyncio.Task] = {}
         self._state: dict[int, dict[str, Any]] = {}
-
-    def _setting(self, device_id: int, key: str) -> Any:
-        return devices_repo.get_setting(device_id, key, DEFAULTS[key])
 
     def should_arm(self, device: dict[str, Any], role_id: int | None) -> bool:
         """Use the selected roles when the device has a custom policy."""
@@ -97,16 +85,17 @@ class Watchdog:
 
     async def _loop(self, device: dict[str, Any]) -> None:
         try:
-            check_minutes = float(self._setting(device["id"], "watchdog.check_minutes"))
-            max_minutes = float(self._setting(device["id"], "watchdog.max_minutes"))
-            idle_watt = float(self._setting(device["id"], "watchdog.idle_watt"))
-            sample_count = max(1, int(self._setting(device["id"], "watchdog.sample_count")))
-            delay = float(self._setting(device["id"], "watchdog.sample_delay_seconds"))
-
+            settings = devices_repo.get_watchdog_settings(device["id"])
             elapsed = 0.0
             while True:
+                check_minutes = settings["check_minutes"]
                 await asyncio.sleep(check_minutes * 60)
                 elapsed += check_minutes
+                settings = devices_repo.get_watchdog_settings(device["id"])
+                max_minutes = settings["max_minutes"]
+                idle_watt = settings["idle_watt"]
+                sample_count = int(settings["sample_count"])
+                delay = settings["sample_delay_seconds"]
 
                 status = await state_cache.get_status(device, force=True)
                 if not status.get("success"):

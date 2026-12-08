@@ -83,6 +83,21 @@ def test_active_device_is_left_on(wide_device, tuya_state):
     assert tuya_state["off_calls"] == 0
 
 
+def test_running_watchdog_reads_updated_idle_threshold_on_the_next_check(wide_device, tuya_state, monkeypatch):
+    calls = 0
+
+    async def status(device, force=False):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            devices_repo.set_setting(device["id"], "watchdog.idle_watt", 230)
+        return {"success": True, "switch_on": tuya_state["on"], "power_w": 215.0}
+
+    monkeypatch.setattr("tuyabot.infra.state_cache.get_status", status)
+    _run_with(watchdog_module.Watchdog(), wide_device)
+    assert tuya_state["off_calls"] == 1
+
+
 def test_max_duration_switches_off(wide_device, tuya_state):
     devices_repo.set_setting(wide_device["id"], "watchdog.max_minutes", 0.001)
     tuya_state["power"] = 900.0

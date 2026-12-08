@@ -89,7 +89,7 @@
 	}
 
 	function requestToggle(device: DeviceView, on: boolean) {
-		if (devices.requiresConfirm(device, auth.me?.role?.id)) {
+		if (devices.requiresConfirm(device, on)) {
 			pendingAction = { device, on };
 			confirmOpen = true;
 			return;
@@ -166,6 +166,7 @@
 	device={editing}
 	{templates}
 	{roles}
+	canConfigureWatchdog={auth.me?.role?.slug === 'superadmin'}
 	{prefill}
 	onSaved={load}
 />

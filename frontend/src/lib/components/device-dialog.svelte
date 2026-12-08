@@ -23,7 +23,7 @@
 
 	import { devicesApi } from '#lib/api';
 	import { ApiError } from '#lib/api/errors';
-	import type { Device, DeviceTemplates, Role, ScanCandidate } from '#lib/api/types';
+	import type { Device, DeviceTemplates, Role, ScanCandidate, WatchdogSettings } from '#lib/api/types';
 	import { devices, type DeviceFormPayload } from '#lib/devices';
 	import { toast } from 'svelte-sonner';
 
@@ -32,6 +32,7 @@
 		device = null,
 		templates = null,
 		roles = [],
+		canConfigureWatchdog = false,
 		prefill = null,
 		onSaved
 	}: {
@@ -39,6 +40,7 @@
 		device?: Device | null;
 		templates?: DeviceTemplates | null;
 		roles?: Role[];
+		canConfigureWatchdog?: boolean;
 		prefill?: ScanCandidate | null;
 		onSaved: () => void;
 	} = $props();
@@ -55,6 +57,14 @@
 		switch: '🔘',
 		sensor: '📡'
 	};
+	const watchdogFields = [
+		{ key: 'idle_watt', label: 'Idle power threshold (W)' },
+		{ key: 'check_minutes', label: 'Check interval (minutes)' },
+		{ key: 'max_minutes', label: 'Maximum runtime (minutes)' },
+		{ key: 'sample_count', label: 'Power samples per check' },
+		{ key: 'sample_delay_seconds', label: 'Delay between samples (seconds)' }
+	] as const satisfies readonly { key: keyof WatchdogSettings; label: string }[];
+	const savedWatchdogSettings = $derived(device?.watchdog_settings ?? templates?.watchdog_settings);
 
 	let name = $state('');
 	let label = $state('');
@@ -68,6 +78,7 @@
 	let dps = $state<Record<string, number>>({});
 	let features = $state<Record<string, boolean>>({});
 	let watchdogRoleIds = $state<number[] | null>(null);
+	let watchdogSettings = $state<Partial<WatchdogSettings>>({});
 	let accessRoles = $state<number[]>([]);
 	let fieldErrors = $state<Record<string, string>>({});
 	let formError = $state<string | null>(null);
@@ -75,6 +86,7 @@
 
 	$effect(() => {
 		if (!open) return;
+		watchdogSettings = { ...savedWatchdogSettings };
 		if (device) {
 			name = device.name;
 			label = device.label;
@@ -141,6 +153,14 @@
 		};
 		if (roles.length && JSON.stringify(watchdogRoleIds) !== JSON.stringify(device?.watchdog_role_ids ?? null)) {
 			payload.watchdog_role_ids = watchdogRoleIds?.filter((id) => roles.some((role) => role.id === id)) ?? null;
+		}
+		if (canConfigureWatchdog && features.watchdog && savedWatchdogSettings) {
+			const changes: Partial<WatchdogSettings> = {};
+			for (const { key } of watchdogFields) {
+				const value = watchdogSettings[key];
+				if (value !== undefined && value !== savedWatchdogSettings[key]) changes[key] = value;
+			}
+			if (Object.keys(changes).length) payload.watchdog_settings = changes;
 		}
 
 		const errors = devices.validation(payload, { editing });
@@ -314,6 +334,33 @@
 						{/each}
 					</div>
 				</div>
+
+				{#if canConfigureWatchdog && features.watchdog && savedWatchdogSettings}
+					<fieldset class="grid min-w-0 gap-3 sm:col-span-2 sm:grid-cols-2">
+						<legend class="mb-2 text-sm font-medium">Watchdog settings</legend>
+						{#each watchdogFields as { key, label } (key)}
+							{@const error = fieldErrors[`watchdog_settings.${key}`]}
+							<div class="space-y-1">
+								<Label for={`dev-watchdog-${key}`}>{label}</Label>
+								<Input
+									id={`dev-watchdog-${key}`}
+									type="number"
+									min={key === 'sample_count' ? 1 : 0}
+									step={key === 'sample_count' ? 1 : 'any'}
+									required
+									value={watchdogSettings[key]}
+									oninput={(event) => {
+										const value = event.currentTarget.valueAsNumber;
+										watchdogSettings[key] = Number.isFinite(value) ? value : undefined;
+									}}
+									aria-invalid={Boolean(error)}
+									aria-describedby={error ? `dev-watchdog-${key}-error` : undefined}
+								/>
+								{#if error}<p id={`dev-watchdog-${key}-error`} class="text-xs text-destructive">{error}</p>{/if}
+							</div>
+						{/each}
+					</fieldset>
+				{/if}
 
 				{#if features.watchdog && roles.length}
 					<fieldset class="flex flex-col gap-2 sm:col-span-2">

@@ -14,6 +14,14 @@ export type LoginResponse = { authenticated: boolean; user_id: number; csrf_toke
 
 export type DeviceType = 'plug' | 'bulb' | 'switch' | 'sensor';
 
+export type WatchdogSettings = {
+	idle_watt: number;
+	check_minutes: number;
+	max_minutes: number;
+	sample_count: number;
+	sample_delay_seconds: number;
+};
+
 export type Device = {
 	id: number;
 	name: string;
@@ -26,6 +34,8 @@ export type Device = {
 	dps: Record<string, number>;
 	features: Record<string, boolean>;
 	watchdog_role_ids: number[] | null;
+	watchdog_settings: WatchdogSettings;
+	watchdog_will_arm: boolean;
 	access_roles: number[];
 	is_active: boolean;
 	sort_order: number;
@@ -38,6 +48,7 @@ export type DeviceTemplates = {
 	templates: Record<DeviceType, Record<string, number>>;
 	types: DeviceType[];
 	features: string[];
+	watchdog_settings: WatchdogSettings;
 };
 
 export type DeviceStatus = {

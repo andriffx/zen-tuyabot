@@ -14,6 +14,7 @@ from ...devices import dps as dps_module
 from ...infra import state_cache
 from ...storage.repos import audit, logs
 from ...storage.repos import devices as devices_repo
+from ...telegram import watchdog as watchdog_module
 from ..deps import Principal, request_id, require
 
 logger = logging.getLogger(__name__)
@@ -35,7 +36,7 @@ def _client_ip(request: Request) -> str | None:
     return request.client.host if request.client else None
 
 
-def _public_device(device: dict[str, Any]) -> dict[str, Any]:
+def _public_device(device: dict[str, Any], principal: Principal) -> dict[str, Any]:
     return {
         "id": device["id"],
         "name": device["name"],
@@ -48,6 +49,11 @@ def _public_device(device: dict[str, Any]) -> dict[str, Any]:
         "dps": device["dps"],
         "features": device["features"],
         "watchdog_role_ids": device["watchdog_role_ids"],
+        "watchdog_settings": devices_repo.get_watchdog_settings(device["id"]),
+        "watchdog_will_arm": (
+            watchdog_module.watchdog.should_arm(device, principal.role_id)
+            and registry.can_control(principal, device, "on")
+        ),
         "access_roles": device["access_roles"],
         "is_active": device["is_active"],
         "sort_order": device["sort_order"],
@@ -68,6 +74,8 @@ def _resolve_visible(principal: Principal, device_id: int) -> dict[str, Any]:
 
 
 def _check_watchdog_policy_access(principal: Principal, payload: dict[str, Any]) -> None:
+    if "watchdog_settings" in payload and (principal.actor_kind != "web" or principal.role_slug != "superadmin"):
+        raise HTTPException(status_code=403, detail="Hanya Superadmin web yang dapat mengubah pengaturan watchdog")
     if "watchdog_role_ids" in payload and "manage_users" not in principal.permissions:
         raise HTTPException(status_code=403, detail="Tidak berizin mengubah role pemicu watchdog")
 
@@ -75,7 +83,7 @@ def _check_watchdog_policy_access(principal: Principal, payload: dict[str, Any])
 @router.get("")
 async def list_devices(principal: Principal = Depends(require("monitoring"))) -> dict[str, Any]:
     devices = registry.visible_to(principal)
-    return {"devices": [_public_device(device) for device in devices]}
+    return {"devices": [_public_device(device, principal) for device in devices]}
 
 
 @router.get("/templates")
@@ -84,6 +92,7 @@ async def list_templates(principal: Principal = Depends(require("monitoring"))) 
         "templates": dps_module.TEMPLATES,
         "types": list(dps_module.DEVICE_TYPES),
         "features": list(dps_module.FEATURES),
+        "watchdog_settings": devices_repo.WATCHDOG_DEFAULTS,
     }
 
 
@@ -106,7 +115,7 @@ async def create_device(
         details={"name": payload.get("name"), "type": payload.get("type")},
         ip=_client_ip(request), request_id=request_id(request),
     )
-    return _public_device(registry.get(device_id) or {})
+    return _public_device(registry.get(device_id) or {}, principal)
 
 
 @router.patch("/{device_id}")
@@ -141,7 +150,7 @@ async def update_device(
         details={"changed": changed, "local_key_changed": "local_key" in payload},
         ip=_client_ip(request), request_id=request_id(request),
     )
-    return _public_device(registry.get(device_id) or {})
+    return _public_device(registry.get(device_id) or {}, principal)
 
 
 @router.delete("/{device_id}")
@@ -243,8 +252,6 @@ async def _control(device_id: int, on: bool, principal: Principal, request: Requ
         state_cache.cache.invalidate(device["name"])
         await state_cache.get_status(device, force=True)
         devices_repo.mark_seen(device_id)
-        from ...telegram import watchdog as watchdog_module
-
         watchdog_module.sync_after_control(
             watchdog_module.watchdog,
             device,

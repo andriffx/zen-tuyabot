@@ -7,7 +7,7 @@ from tuyabot.devices import registry
 from tuyabot.infra import state_cache
 from tuyabot.settings import service as settings_service
 from tuyabot.storage.repos import devices as devices_repo
-from tuyabot.storage.repos import logs, roles
+from tuyabot.storage.repos import logs, role_devices, roles
 
 
 @pytest.fixture()
@@ -121,6 +121,31 @@ def test_control_turns_device_on_and_logs(client, login_as, device, fake_tuya, r
     rows = logs.recent_activities()
     assert rows[0]["action"] == "turn_on"
     assert rows[0]["actor"] == "ui"
+
+
+def test_device_response_uses_the_requesting_roles_watchdog_policy(client, login_as):
+    login_as("superadmin")
+    superadmin = roles.get_by_slug("superadmin")["id"]
+    operator = roles.get_by_slug("operator")["id"]
+    created = client.post("/api/devices", json={
+        "name": "air", "tuya_id": "air1", "features": {"watchdog": True},
+    })
+    assert created.status_code == 200
+    assert created.json()["watchdog_will_arm"] is False
+    device_id = created.json()["id"]
+    url = f"/api/devices/{device_id}"
+    role_devices.set_for_role(operator, [{"device_id": device_id, "can_view": True, "can_on": True}])
+
+    updated = client.patch(url, json={"watchdog_role_ids": [operator]})
+    assert updated.json()["watchdog_will_arm"] is False
+    login_as("operator")
+    assert client.get("/api/devices").json()["devices"][0]["watchdog_will_arm"] is True
+
+    login_as("superadmin")
+    updated = client.patch(url, json={"watchdog_role_ids": [superadmin]})
+    assert updated.json()["watchdog_will_arm"] is True
+    assert client.get("/api/devices").json()["devices"][0]["watchdog_will_arm"] is True
+
 
 
 def test_unreachable_device_returns_failure_not_500(client, login_as, device, fake_tuya):
@@ -245,6 +270,38 @@ def test_only_selected_role_arms_watchdog_after_switch_on(client, login_as, devi
     login_as("operator")
     assert client.post(f"{url}/on").json()["success"] is True
     assert armed == [device]
+
+
+def test_superadmin_can_save_watchdog_settings_per_device(client, login_as, device):
+    login_as("superadmin")
+    url = f"/api/devices/{device}"
+    defaults = client.get("/api/devices/templates").json()["watchdog_settings"]
+    assert defaults == {
+        "idle_watt": 200, "check_minutes": 3, "max_minutes": 30,
+        "sample_count": 3, "sample_delay_seconds": 2,
+    }
+    configured = {"idle_watt": 230, "check_minutes": 2, "max_minutes": 10, "sample_count": 5, "sample_delay_seconds": 2}
+    saved = client.patch(url, json={"watchdog_settings": configured})
+    assert saved.json()["watchdog_settings"] == configured
+    assert devices_repo.get_setting(device, "watchdog.idle_watt") == 230
+
+    invalid = client.patch(url, json={"label": "discard", "watchdog_settings": {"idle_watt": 250, "sample_count": 1.5}})
+    assert invalid.status_code == 422
+    assert invalid.json()["detail"]["errors"][0]["key"] == "watchdog_settings.sample_count"
+    shown = client.get("/api/devices").json()["devices"][0]
+    assert shown["watchdog_settings"] == configured and shown["label"] != "discard"
+
+    created = client.post("/api/devices", json={
+        "name": "other", "tuya_id": "other-1", "watchdog_settings": {"max_minutes": 15},
+    })
+    assert created.status_code == 200
+    assert created.json()["watchdog_settings"] == {**defaults, "max_minutes": 15}
+
+    login_as("operator")
+    rejected = client.patch(url, json={"watchdog_settings": {"max_minutes": 5}})
+    assert rejected.status_code == 403
+    assert devices_repo.get_setting(device, "watchdog.max_minutes") == 10
+
 
 
 def test_device_manager_without_user_management_cannot_change_watchdog_roles(client, login_as, device):

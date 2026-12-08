@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import unicodedata
 from typing import Any
@@ -12,6 +13,13 @@ from .. import db
 from . import roles as roles_repo
 
 WATCHDOG_ROLE_SETTING = "watchdog.trigger_role_ids"
+WATCHDOG_DEFAULTS = {
+    "idle_watt": 200.0,
+    "check_minutes": 3,
+    "max_minutes": 30,
+    "sample_count": 3,
+    "sample_delay_seconds": 2.0,
+}
 
 _DEVICE_SELECT = f"""
     SELECT d.*, setting.value AS watchdog_role_ids
@@ -147,6 +155,7 @@ def create(payload: dict[str, Any]) -> int:
             )
             device_id = int(cur.lastrowid)
             _save_watchdog_roles(device_id, payload)
+            _save_watchdog_settings(device_id, payload)
             return device_id
     except Exception as exc:
         message = str(exc)
@@ -188,6 +197,52 @@ def _save_watchdog_roles(device_id: int, payload: dict[str, Any]) -> None:
             raise DeviceError("watchdog_role_ids", "Ada role pemicu watchdog yang tidak ditemukan")
         ids = sorted(set(ids))
     set_setting(device_id, WATCHDOG_ROLE_SETTING, ids)
+
+
+def _watchdog_number(key: str, value: Any) -> int | float:
+    number = float(value)
+    if not math.isfinite(number) or number < 0:
+        raise ValueError("Must be a finite number of zero or more.")
+    if key in ("check_minutes", "max_minutes") and number == 0:
+        raise ValueError("Must be greater than zero.")
+    if key == "sample_count":
+        if number < 1 or not number.is_integer():
+            raise ValueError("Must be a whole number of at least one.")
+        return int(number)
+    return number
+
+
+def _save_watchdog_settings(device_id: int, payload: dict[str, Any]) -> None:
+    if "watchdog_settings" not in payload:
+        return
+    values = payload["watchdog_settings"]
+    if not isinstance(values, dict) or not values.keys() <= WATCHDOG_DEFAULTS.keys():
+        raise DeviceError("watchdog_settings", "Unknown or invalid watchdog settings.")
+    for key, value in values.items():
+        try:
+            if type(value) not in (int, float):
+                raise ValueError("Must be a number.")
+            number = _watchdog_number(key, value)
+        except (ValueError, OverflowError) as exc:
+            raise DeviceError(f"watchdog_settings.{key}", str(exc)) from exc
+        set_setting(device_id, f"watchdog.{key}", number)
+
+
+def get_watchdog_settings(device_id: int) -> dict[str, int | float]:
+    settings = WATCHDOG_DEFAULTS.copy()
+    with db.connection() as cur:
+        cur.execute(
+            "SELECT key, value FROM device_settings WHERE device_id = ? AND key LIKE 'watchdog.%'",
+            (device_id,),
+        )
+        for row in cur.fetchall():
+            key = row["key"].removeprefix("watchdog.")
+            if key in settings:
+                try:
+                    settings[key] = _watchdog_number(key, json.loads(row["value"]))
+                except (TypeError, ValueError, OverflowError):
+                    continue
+    return settings
 
 
 def update(device_id: int, payload: dict[str, Any]) -> None:
@@ -239,7 +294,7 @@ def update(device_id: int, payload: dict[str, Any]) -> None:
         )
         fields["access_roles"] = json.dumps(sorted(roles))
 
-    if not fields and "watchdog_role_ids" not in payload:
+    if not fields and not {"watchdog_role_ids", "watchdog_settings"}.intersection(payload):
         return
 
     assignments = [f"{column} = ?" for column in fields]
@@ -252,6 +307,7 @@ def update(device_id: int, payload: dict[str, Any]) -> None:
                 values,
             )
             _save_watchdog_roles(device_id, payload)
+            _save_watchdog_settings(device_id, payload)
     except Exception as exc:
         message = str(exc)
         if "devices.name" in message:

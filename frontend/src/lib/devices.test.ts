@@ -19,7 +19,11 @@ const base: Device = {
 	has_local_key: true,
 	telegram_icon: null,
 	description: null,
-	watchdog_role_ids: null
+	watchdog_role_ids: null,
+	watchdog_settings: {
+		idle_watt: 200, check_minutes: 3, max_minutes: 30, sample_count: 3, sample_delay_seconds: 2
+	},
+	watchdog_will_arm: false
 };
 
 const live: StreamDevice = {
@@ -56,12 +60,10 @@ describe('devices helper', () => {
 		expect(devices.switchOf(merged[0])).toBeNull();
 	});
 
-	it('asks for confirmation when the device has a watchdog', () => {
-		expect(devices.requiresConfirm({ features: { watchdog: true }, watchdog_role_ids: null })).toBe(true);
-		expect(devices.requiresConfirm(base)).toBe(false);
-		const scoped = { features: { watchdog: true }, watchdog_role_ids: [2] };
-		expect(devices.requiresConfirm(scoped, 2)).toBe(true);
-		expect(devices.requiresConfirm(scoped, 1)).toBe(false);
+	it('asks for confirmation only when turning on will arm the watchdog', () => {
+		expect(devices.requiresConfirm({ watchdog_will_arm: true }, true)).toBe(true);
+		expect(devices.requiresConfirm({ watchdog_will_arm: false }, true)).toBe(false);
+		expect(devices.requiresConfirm({ watchdog_will_arm: true }, false)).toBe(false);
 	});
 
 	it('reports missing required fields before sending', () => {
