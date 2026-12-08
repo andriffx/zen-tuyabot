@@ -38,9 +38,10 @@ class TuyaController:
 
     def _entry(self, device: dict) -> dict[str, Any]:
         device_id = device["id"]
+        signature = self._signature(device)
         with self._lock:
             entry = self._entries.get(device_id)
-            if entry is not None:
+            if entry is not None and entry["signature"] == signature:
                 return entry
             if not device.get("ip") and not device.get("tuya_id"):
                 raise RuntimeError("perangkat belum punya IP atau ID")
@@ -55,7 +56,7 @@ class TuyaController:
             client.set_socketRetryDelay(RETRY_DELAY)
             # Persistent sockets return stale cached status; always read fresh.
             client.set_socketPersistent(False)
-            entry = {"client": client, "lock": threading.Lock(), "signature": self._signature(device)}
+            entry = {"client": client, "lock": threading.Lock(), "signature": signature}
             self._entries[device_id] = entry
             # One line per new client: without it a failing control leaves no
             # trace at all, because an unreachable device returns None instead

@@ -31,6 +31,9 @@ _OUTPUT = {
     "colour": "colour",
 }
 
+# Tuya reports current in milliamps and power and voltage in tenths.
+_UNIT_DIVISORS = {"power": 10, "current": 1000, "voltage": 10, "brightness": 1}
+
 
 def template_for(device_type: str) -> dict[str, int]:
     return dict(TEMPLATES.get(device_type, {}))
@@ -78,9 +81,9 @@ def extract(device: dict[str, Any], raw: Any) -> dict[str, Any]:
             continue
         if semantic == "switch":
             output[field] = bool(value)
-        elif semantic in ("power", "current", "voltage", "brightness"):
+        elif semantic in _UNIT_DIVISORS:
             try:
-                output[field] = float(value)
+                output[field] = float(value) / _UNIT_DIVISORS[semantic]
             except (TypeError, ValueError):
                 continue
         else:

@@ -129,3 +129,23 @@ def test_the_value_is_sent_to_the_switch_dp_not_the_other_way_round(fake_entry):
     on_value, dp_index = client.calls[0]
     assert on_value is False, "first argument must be the on/off value"
     assert dp_index == 7, "second argument must be the DP index"
+
+
+def test_status_does_not_reuse_a_client_for_the_previous_ip(monkeypatch):
+    class Client:
+        def __init__(self, *, address, **kwargs):
+            self.address = address
+
+        def __getattr__(self, name):
+            if name.startswith("set_socket"):
+                return lambda _: None
+            raise AttributeError(name)
+
+        def status(self):
+            return {"dps": {"1": self.address == "192.0.2.20"}}
+
+    monkeypatch.setattr(controller_module.tinytuya, "Device", Client)
+    controller = controller_module.TuyaController()
+    old = {**DEVICE, "ip": "192.0.2.10", "tuya_id": "t1", "local_key": "test-key"}
+    assert controller.status(old)["switch_on"] is False
+    assert controller.status({**old, "ip": "192.0.2.20"})["switch_on"] is True
