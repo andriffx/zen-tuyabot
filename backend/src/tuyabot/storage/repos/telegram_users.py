@@ -81,6 +81,46 @@ def set_active(telegram_id: int, is_active: bool) -> None:
         )
 
 
+def set_label(telegram_id: int, label: str | None) -> None:
+    with db.connection(immediate=True) as cur:
+        cur.execute(
+            "UPDATE telegram_users SET label = ?, updated_at = datetime('now','localtime') "
+            "WHERE telegram_id = ?",
+            (label, telegram_id),
+        )
+
+
+def set_receive_notifications(telegram_id: int, enabled: bool) -> None:
+    with db.connection(immediate=True) as cur:
+        cur.execute(
+            "UPDATE telegram_users SET receive_notifications = ?, updated_at = datetime('now','localtime') "
+            "WHERE telegram_id = ?",
+            (int(enabled), telegram_id),
+        )
+
+
+def restore_rows(rows: list[tuple[int, int, str | None, bool, bool]]) -> None:
+    with db.connection(immediate=True) as cur:
+        cur.executemany(
+            """
+            INSERT INTO telegram_users (telegram_id, role_id, label, is_active, receive_notifications)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(telegram_id) DO UPDATE SET
+                role_id = excluded.role_id, label = excluded.label, is_active = excluded.is_active,
+                receive_notifications = excluded.receive_notifications, updated_at = datetime('now','localtime')
+            """,
+            rows,
+        )
+
+
+def notification_recipients(*, include_selected: bool, exclude: int | None = None) -> list[int]:
+    return [
+        row["telegram_id"] for row in list_all()
+        if row["is_active"] and row["telegram_id"] != exclude
+        and (row["role_slug"] == "superadmin" or (include_selected and row["receive_notifications"]))
+    ]
+
+
 def delete(telegram_id: int) -> None:
     with db.connection(immediate=True) as cur:
         cur.execute("DELETE FROM telegram_users WHERE telegram_id = ?", (telegram_id,))

@@ -205,6 +205,7 @@ export type TelegramUser = {
 	label: string | null;
 	role_id: number;
 	is_active: number;
+	receive_notifications: number;
 	role_slug: string;
 	role_name: string;
 	created_at: string;

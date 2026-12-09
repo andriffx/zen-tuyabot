@@ -209,12 +209,8 @@ class Watchdog:
             reason=context["reason"],
             timestamp=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         )
-        for record in telegram_users.list_all():
-            if record["telegram_id"] == user_id:
-                continue
-            role = record.get("role_slug")
-            if role in ("superadmin", "admin"):
-                await manager.send(record["telegram_id"], admin_text)
+        for chat_id in telegram_users.notification_recipients(include_selected=True, exclude=user_id):
+            await manager.send(chat_id, admin_text)
 
 
 def sync_after_control(

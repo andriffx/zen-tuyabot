@@ -21,7 +21,8 @@
 	} from '#lib/components/ui/dialog';
 	import { Input } from '#lib/components/ui/input';
 	import { Label } from '#lib/components/ui/label';
-	import { Skeleton } from '#lib/components/ui/skeleton';
+	import TableSkeleton from '#lib/components/table-skeleton.svelte';
+	import TelegramUsersRestoreDialog from '#lib/components/telegram-users-restore-dialog.svelte';
 	import {
 		Table,
 		TableBody,
@@ -47,6 +48,9 @@
 	let error = $state<string | null>(null);
 	let dialogOpen = $state(false);
 	let saving = $state(false);
+	let backingUp = $state(false);
+	let restoreOpen = $state(false);
+	let editingUser = $state<TelegramUser | null>(null);
 
 	let telegramId = $state('');
 	let label = $state('');
@@ -55,6 +59,10 @@
 	let fieldErrors = $state<Record<string, string>>({});
 
 	const canManage = $derived(auth.can('manage_users'));
+	const isSuperadmin = $derived(auth.me?.role?.slug === 'superadmin');
+	const columns = ['Telegram ID', 'Label', 'Role', 'Status', 'Notifications', 'Last seen', 'Action'].map(
+		(label) => ({ label, class: label === 'Action' ? 'text-right' : undefined })
+	);
 
 	// bits-ui needs the label list up front; otherwise a row's trigger renders the
 	// raw role id until its menu has been opened once.
@@ -81,34 +89,50 @@
 		}
 	}
 
-	async function create(event: SubmitEvent) {
+	function openForm(user: TelegramUser | null = null) {
+		if (saving) return;
+		editingUser = user;
+		telegramId = user ? String(user.telegram_id) : '';
+		label = user?.label ?? '';
+		roleId = allowedRoleIds[0] ?? roles[0]?.id ?? null;
+		fieldErrors = {};
+		formError = null;
+		dialogOpen = true;
+	}
+
+	async function saveUser(event: SubmitEvent) {
 		event.preventDefault();
+		if (saving) return;
 		fieldErrors = {};
 		formError = null;
 
 		const parsed = Number(telegramId);
-		if (!Number.isInteger(parsed) || parsed <= 0) {
+		if (!editingUser && (!Number.isInteger(parsed) || parsed <= 0)) {
 			fieldErrors.telegram_id = 'Telegram ID must be a positive number';
 			return;
 		}
-		if (roleId === null) {
+		if (!editingUser && roleId === null) {
 			fieldErrors.role_id = 'Select a role';
 			return;
 		}
 
 		saving = true;
 		try {
-			await telegramUsersApi.create({
-				telegram_id: parsed,
-				label: label.trim() || null,
-				role_id: roleId
-			});
-			toast.success('Telegram user registered');
-			dialogOpen = false;
-			telegramId = '';
-			label = '';
-			await load();
-			await auth.refresh();
+			const value = label.trim() || null;
+			if (editingUser) {
+				const result = await telegramUsersApi.update(editingUser.telegram_id, { label: value });
+				users = users.map((user) =>
+					user.telegram_id === result.telegram_id ? { ...user, label: result.label } : user
+				);
+				toast.success('Telegram user updated');
+				dialogOpen = false;
+			} else if (roleId !== null) {
+				await telegramUsersApi.create({ telegram_id: parsed, label: value, role_id: roleId });
+				toast.success('Telegram user registered');
+				dialogOpen = false;
+				await load();
+				await auth.refresh();
+			}
 		} catch (failure) {
 			if (failure instanceof ApiError) {
 				formError = failure.detail;
@@ -140,6 +164,32 @@
 		}
 	}
 
+	async function toggleNotifications(user: TelegramUser) {
+		try {
+			const updated = await telegramUsersApi.update(user.telegram_id, {
+				receive_notifications: !user.receive_notifications
+			});
+			users = users.map((entry) =>
+				entry.telegram_id === updated.telegram_id
+					? { ...entry, receive_notifications: updated.receive_notifications }
+					: entry
+			);
+		} catch (failure) {
+			toast.error(failure instanceof ApiError ? failure.detail : 'Could not update notifications');
+		}
+	}
+
+	async function backupUsers() {
+		backingUp = true;
+		try {
+			await telegramUsersApi.backup();
+		} catch (failure) {
+			toast.error(failure instanceof ApiError ? failure.detail : 'Could not back up Telegram users.');
+		} finally {
+			backingUp = false;
+		}
+	}
+
 	async function remove(user: TelegramUser) {
 		if (!confirm(`Delete Telegram user ${user.telegram_id}?`)) return;
 		try {
@@ -162,10 +212,14 @@
 				Manage users and access to the Telegram bot.
 			</p>
 		</div>
-		<div class="flex gap-2">
+		<div class="flex flex-wrap gap-2">
 			<Button variant="outline" onclick={load}><RefreshCw class="size-4" />Refresh</Button>
+			{#if isSuperadmin}
+				<Button variant="outline" onclick={backupUsers} disabled={backingUp}>Backup users</Button>
+				<Button variant="outline" onclick={() => (restoreOpen = true)}>Restore users</Button>
+			{/if}
 			{#if canManage}
-				<Button onclick={() => (dialogOpen = true)}><Plus class="size-4" />Register</Button>
+				<Button onclick={() => openForm()}><Plus class="size-4" />Register</Button>
 			{/if}
 		</div>
 	</div>
@@ -178,7 +232,7 @@
 					<Button variant="link" size="sm" onclick={load}>Try again</Button>
 				</div>
 			{:else if loading}
-				<Skeleton class="h-48 w-full rounded-xl" />
+				<TableSkeleton {columns} />
 			{:else if users.length === 0}
 				<Card>
 					<CardHeader><CardTitle class="text-base">No Telegram users yet</CardTitle></CardHeader>
@@ -191,12 +245,9 @@
 					<Table>
 						<TableHeader>
 							<TableRow>
-								<TableHead>Telegram ID</TableHead>
-								<TableHead>Label</TableHead>
-								<TableHead>Role</TableHead>
-								<TableHead>Status</TableHead>
-								<TableHead>Last seen</TableHead>
-								<TableHead class="text-right">Action</TableHead>
+								{#each columns as column (column.label)}
+									<TableHead class={column.class}>{column.label}</TableHead>
+								{/each}
 							</TableRow>
 						</TableHeader>
 						<TableBody>
@@ -232,12 +283,30 @@
 											{user.is_active ? 'Active' : 'Inactive'}
 										</Badge>
 									</TableCell>
+									<TableCell>
+										{#if user.role_slug === 'superadmin'}
+											<Badge variant="outline">Automatic</Badge>
+										{:else if isSuperadmin}
+											<Button
+												size="sm"
+												variant={user.receive_notifications ? 'outline' : 'ghost'}
+												aria-label={`Notifications for ${user.label ?? user.telegram_id}`}
+												aria-pressed={Boolean(user.receive_notifications)}
+												onclick={() => toggleNotifications(user)}
+											>
+												{user.receive_notifications ? 'On' : 'Off'}
+											</Button>
+										{:else}
+											<span>{user.receive_notifications ? 'On' : 'Off'}</span>
+										{/if}
+									</TableCell>
 									<TableCell class="text-xs text-muted-foreground">
 										{format.dateTime(user.last_seen_at)}
 									</TableCell>
 									<TableCell class="text-right">
 										{#if canManage}
 											<div class="flex justify-end gap-1">
+												<Button size="sm" variant="ghost" onclick={() => openForm(user)}>Edit</Button>
 												<Button size="sm" variant="ghost" onclick={() => toggleActive(user)}>
 													{user.is_active ? 'Disable' : 'Enable'}
 												</Button>
@@ -257,47 +326,54 @@
 
 <Dialog bind:open={dialogOpen}>
 	<DialogContent class="sm:max-w-md">
-		<form onsubmit={create}>
+		<form onsubmit={saveUser}>
 			<DialogHeader>
-				<DialogTitle>Register Telegram user</DialogTitle>
+				<DialogTitle>{editingUser ? 'Edit Telegram user' : 'Register Telegram user'}</DialogTitle>
 				<DialogDescription>
-					Ask the user to send /whoami to the bot to find their Telegram ID.
+					{editingUser
+						? 'Update the display label for this Telegram user.'
+						: 'Ask the user to send /whoami to the bot to find their Telegram ID.'}
 				</DialogDescription>
 			</DialogHeader>
 
 			<div class="space-y-3 py-4">
 				<div class="space-y-1">
 					<Label for="tg-id">Telegram ID</Label>
-					<Input id="tg-id" bind:value={telegramId} inputmode="numeric" placeholder="123456789" />
+					<Input id="tg-id" bind:value={telegramId} inputmode="numeric" placeholder="123456789" readonly={Boolean(editingUser)} />
 					{#if fieldErrors.telegram_id}
 						<p class="text-xs text-destructive">{fieldErrors.telegram_id}</p>
 					{/if}
 				</div>
 				<div class="space-y-1">
 					<Label for="tg-label">Label</Label>
-					<Input id="tg-label" bind:value={label} placeholder="Display name" />
-				</div>
-				<div class="space-y-1">
-					<Label for="tg-role">Role</Label>
-					<Select
-						type="single"
-						items={roleItems}
-						value={roleId === null ? '' : String(roleId)}
-						onValueChange={(next) => (roleId = next ? Number(next) : null)}
-					>
-						<SelectTrigger id="tg-role" class="w-full">
-							<SelectValue placeholder="Select a role" />
-						</SelectTrigger>
-						<SelectContent>
-							{#each roles.filter((role) => allowedRoleIds.includes(role.id)) as role (role.id)}
-								<SelectItem value={String(role.id)} label={role.name}>{role.name}</SelectItem>
-							{/each}
-						</SelectContent>
-					</Select>
-					{#if fieldErrors.role_id}
-						<p class="text-xs text-destructive">{fieldErrors.role_id}</p>
+					<Input id="tg-label" bind:value={label} placeholder="Display name" aria-invalid={Boolean(fieldErrors.label)} />
+					{#if fieldErrors.label}
+						<p class="text-xs text-destructive">{fieldErrors.label}</p>
 					{/if}
 				</div>
+				{#if !editingUser}
+					<div class="space-y-1">
+						<Label for="tg-role">Role</Label>
+						<Select
+							type="single"
+							items={roleItems}
+							value={roleId === null ? '' : String(roleId)}
+							onValueChange={(next) => (roleId = next ? Number(next) : null)}
+						>
+							<SelectTrigger id="tg-role" class="w-full">
+								<SelectValue placeholder="Select a role" />
+							</SelectTrigger>
+							<SelectContent>
+								{#each roles.filter((role) => allowedRoleIds.includes(role.id)) as role (role.id)}
+									<SelectItem value={String(role.id)} label={role.name}>{role.name}</SelectItem>
+								{/each}
+							</SelectContent>
+						</Select>
+						{#if fieldErrors.role_id}
+							<p class="text-xs text-destructive">{fieldErrors.role_id}</p>
+						{/if}
+					</div>
+				{/if}
 				{#if formError}
 					<p class="text-sm text-destructive" role="alert">{formError}</p>
 				{/if}
@@ -305,8 +381,10 @@
 
 			<DialogFooter>
 				<Button type="button" variant="outline" onclick={() => (dialogOpen = false)}>Cancel</Button>
-				<Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Register'}</Button>
+				<Button type="submit" disabled={saving}>{saving ? 'Saving…' : editingUser ? 'Save changes' : 'Register'}</Button>
 			</DialogFooter>
 		</form>
 	</DialogContent>
 </Dialog>
+
+<TelegramUsersRestoreDialog bind:open={restoreOpen} onRestored={load} />

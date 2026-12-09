@@ -110,6 +110,27 @@ def test_registered_operator_can_toggle_device(device, fake_switch):
     assert row["actor_label"] == "Andri Telegram"
 
 
+def test_telegram_control_notifies_superadmin_and_selected_users(device, fake_switch, monkeypatch):
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    operator = _role("operator")
+    grant("operator", device)
+    devices_repo.update(device, {"features": {"watchdog": True}, "watchdog_role_ids": [operator]})
+    registry.reload()
+    for uid, role in ((2001, operator), (2002, _role("superadmin")), (2003, operator), (2004, operator)):
+        telegram_users.upsert(uid, role)
+    telegram_users.set_receive_notifications(2001, True)
+    telegram_users.set_receive_notifications(2003, True)
+    send = AsyncMock()
+    monkeypatch.setattr("tuyabot.telegram.manager.manager.send", send)
+
+    asyncio.run(handlers.on_command(FakeUpdate(2001), FakeContext(2001, ["pompa"])))
+
+    assert [call.args[0] for call in send.await_args_list] == [2002, 2003]
+    assert all("Pompa - Dinyalakan" in call.args[1] for call in send.await_args_list)
+
+
 def test_viewer_cannot_toggle(device, fake_switch):
     from tuyabot.storage.repos import audit
 

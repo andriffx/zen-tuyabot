@@ -129,6 +129,7 @@ def _role_name(principal) -> str | None:
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    context.user_data.pop("manage_add_user", None)
     principal = _principal(context)
     if principal is None:
         user = update.effective_user
@@ -330,6 +331,20 @@ async def _toggle(update: Update, context: ContextTypes.DEFAULT_TYPE, on: bool) 
             ),
         )
 
+    from .manager import manager
+    from .watchdog import watchdog
+
+    recipients = telegram_users.notification_recipients(
+        include_selected=watchdog.should_arm(device, principal.role_id), exclude=principal.actor_id,
+    )
+    if recipients:
+        action = ("Dinyalakan" if on else "Dimatikan") if result.get("success") else (
+            "Gagal dinyalakan" if on else "Gagal dimatikan"
+        )
+        text = f"🔔 Kontrol perangkat\n\n{device['label']} - {action}\nOleh {actor_label or principal.actor_id} · Telegram Bot"
+        for chat_id in recipients:
+            await manager.send(chat_id, text)
+
 
 async def on_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await _toggle(update, context, True)
@@ -376,6 +391,9 @@ async def adduser_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         return
 
     target_id = int(args[0])
+    if not 0 < target_id <= 2**63 - 1:
+        await _reply(update, _msg("users.adduser_format"))
+        return
     role = roles_repo.get_by_slug(args[1].lower())
     if role is None:
         available = ", ".join(r["slug"] for r in roles_repo.list_all())
@@ -387,6 +405,9 @@ async def adduser_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         return
 
     previous = telegram_users.get(target_id)
+    if previous and not guards_can_grant(principal, roles_repo.get(previous["role_id"]) or {}):
+        await _reply(update, _msg("users.subset_denied"))
+        return
     telegram_users.upsert(
         target_id,
         role["id"],
@@ -452,6 +473,138 @@ async def removeuser_command(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await manager.refresh_user_menu(target_id)
 
 
+def _telegram_superadmin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    principal = _principal(context)
+    return (
+        principal is not None and principal.role_slug == "superadmin"
+        and principal.actor_id == _user_id(update)
+        and getattr(getattr(update, "effective_chat", None), "type", None) == "private"
+    )
+
+
+async def _manage_users(update: Update, context: ContextTypes.DEFAULT_TYPE, data: str) -> None:
+    if not _telegram_superadmin(update, context):
+        await _reply(update, "Menu ini hanya untuk Superadmin di chat pribadi.")
+        return
+
+    _, action, *args = data.split(":")
+    principal = _principal(context)
+    rows = []
+
+    def button(label: str, callback: str) -> InlineKeyboardButton:
+        return InlineKeyboardButton(label, callback_data=f"manage:{callback}")
+
+    def page(entries: list[dict], offset: int, callback: str) -> tuple[list[dict], list[InlineKeyboardButton]]:
+        offset = max(0, offset)
+        items = entries[offset:offset + 8]
+        nav = []
+        if offset:
+            nav.append(button("‹", f"{callback}:{max(0, offset - 8)}"))
+        if offset + 8 < len(entries):
+            nav.append(button("›", f"{callback}:{offset + 8}"))
+        return items, nav
+
+    if action == "menu":
+        text = "👑 Manajemen Tuyabot"
+        rows = [
+            [button("Daftar pengguna", "list:0")],
+            [button("Tambah pengguna", "add")],
+            [button("Penerima notifikasi", "recipients:0")],
+        ]
+    elif action == "add":
+        context.user_data["manage_add_user"] = True
+        text = "Kirim ID Telegram pengguna. Pengguna bisa melihat ID-nya lewat /whoami."
+    elif action in ("list", "recipients"):
+        offset = int(args[0])
+        items, nav = page(telegram_users.list_all(), offset, action)
+        text = (
+            "🔔 Penerima notifikasi\nSuperadmin menerima notifikasi otomatis. Pilih pengguna untuk mengatur salinan tambahan."
+            if action == "recipients" else "👥 Pilih pengguna Telegram"
+        )
+        for record in items:
+            uid = record["telegram_id"]
+            name = (record["label"] or str(uid))[:35]
+            recipient = record["receive_notifications"] or record["role_slug"] == "superadmin"
+            mark = "🔔" if recipient and record["is_active"] else "🔕"
+            label = f"{mark} {name}" if action == "recipients" else f"{name} · {record['role_name'][:20]}"
+            rows.append([button(label, f"profile:{uid}")])
+        if nav:
+            rows.append(nav)
+        if not items:
+            text += "\nBelum ada pengguna di halaman ini."
+    else:
+        uid = int(args[0])
+        if not 0 < uid <= 2**63 - 1:
+            await _reply(update, "ID Telegram tidak valid.")
+            return
+        record = telegram_users.get(uid)
+        if action == "roles":
+            offset = int(args[1])
+            items, nav = page(
+                [role for role in roles_repo.list_all() if guards_can_grant(principal, role)], offset, f"roles:{uid}"
+            )
+            text = f"Pilih role untuk ID Telegram {uid}."
+            operation = "grant" if record else "register"
+            rows = [[button(role["name"][:50], f"{operation}:{uid}:{role['id']}")] for role in items]
+            if nav:
+                rows.append(nav)
+        elif action in ("grant", "register"):
+            role = roles_repo.get(int(args[1]))
+            if role is None or uid == principal.actor_id:
+                await _reply(update, "Role tidak bisa diubah.")
+                return
+            if (action == "grant") != (record is not None):
+                await _reply(update, "Data pengguna sudah berubah. Buka menu manajemen lagi.")
+                return
+            context.args = [str(uid), role["slug"]]
+            await adduser_command(update, context)
+            return
+        elif record is None:
+            text = _msg("users.not_found")
+        elif action == "delete" and uid != principal.actor_id:
+            context.args = [str(uid)]
+            await removeuser_command(update, context)
+            return
+        elif action == "confirm" and uid != principal.actor_id:
+            text = f"Hapus pengguna Telegram {uid}?"
+            rows.append([button("Ya, hapus", f"delete:{uid}"), button("Batal", f"profile:{uid}")])
+        else:
+            if action == "notify" and record["role_slug"] != "superadmin":
+                telegram_users.set_receive_notifications(uid, args[1] == "1")
+                event = {"receive_notifications": args[1] == "1"}
+            elif action == "active" and uid != principal.actor_id:
+                telegram_users.set_active(uid, args[1] == "1")
+                event = {"is_active": args[1] == "1"}
+            else:
+                event = None
+            if event:
+                audit.write("telegram", principal.actor_id, principal.label, "telegram_users.update",
+                            target_kind="telegram_user", target_id=uid, details=event)
+                record.update(event)
+                if "is_active" in event:
+                    from .manager import manager
+
+                    await manager.refresh_user_menu(uid)
+            active = bool(record["is_active"])
+            receiving = bool(record["receive_notifications"])
+            automatic = record["role_slug"] == "superadmin"
+            notice = "Otomatis" if automatic else ("Aktif" if receiving else "Nonaktif")
+            text = (
+                f"{record['label'] or uid}\nID Telegram: {uid}\nPeran: {record['role_name']}\n"
+                f"Akun: {'Aktif' if active else 'Nonaktif'}\nNotifikasi: {notice}"
+            )
+            if not automatic:
+                rows.append([button("Matikan notifikasi" if receiving else "Aktifkan notifikasi", f"notify:{uid}:{int(not receiving)}")])
+            if uid != principal.actor_id:
+                rows += [
+                    [button("Ubah role", f"roles:{uid}:0"), button("Nonaktifkan" if active else "Aktifkan", f"active:{uid}:{int(not active)}")],
+                    [button("Hapus pengguna", f"confirm:{uid}")],
+                ]
+    if action != "menu":
+        rows.append([button("Kembali ke manajemen", "menu")])
+    await _reply(update, text, reply_markup=InlineKeyboardMarkup(rows))
+
+
 async def logs_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     principal = _principal(context)
     if principal is None or not _has(context, "view_logs"):
@@ -485,6 +638,14 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     _, actions = _main_menu(_principal(context))
     action = actions.get(message.text)
+    pending_add = context.user_data.pop("manage_add_user", False)
+    if action is None and pending_add and _telegram_superadmin(update, context):
+        value = message.text.strip()
+        if value.isascii() and value.isdecimal() and len(value) <= 19:
+            await _manage_users(update, context, f"manage:roles:{int(value)}:0")
+        else:
+            await _manage_users(update, context, "manage:add")
+        return
     if isinstance(action, list):
         rows = []
         descriptions = []
@@ -509,6 +670,8 @@ async def menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             [InlineKeyboardButton("📱 Daftar Perangkat", callback_data="devices")],
         ])
         await _reply(update, _msg("menu.monitoring"), reply_markup=keyboard)
+    elif action == "users" and _telegram_superadmin(update, context):
+        await _manage_users(update, context, "manage:menu")
     elif action in CALLBACK_COMMANDS:
         await CALLBACK_COMMANDS[action](update, context)
 
@@ -519,6 +682,14 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     await query.answer()
     data = query.data or ""
+
+    if data.startswith("manage:"):
+        context.user_data.pop("manage_add_user", None)
+        try:
+            await _manage_users(update, context, data)
+        except (ValueError, IndexError, OverflowError):
+            await _reply(update, "Tombol ini tidak valid. Buka menu Manajemen Tuyabot lagi.")
+        return
 
     if data in CALLBACK_COMMANDS:
         await CALLBACK_COMMANDS[data](update, context)
