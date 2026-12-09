@@ -8,12 +8,23 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from typing import Any
+from weakref import WeakValueDictionary
 
 logger = logging.getLogger(__name__)
 
 _executor: ThreadPoolExecutor | None = None
 _threads = 4
 _default_timeout = 25.0
+_control_locks: WeakValueDictionary[int, asyncio.Lock] = WeakValueDictionary()
+
+
+def control_lock(device_id: int) -> asyncio.Lock:
+    """Serialize switch commands through readback and watchdog updates."""
+    lock = _control_locks.get(device_id)
+    if lock is None:
+        lock = asyncio.Lock()
+        _control_locks[device_id] = lock
+    return lock
 
 
 def configure(threads: int, timeout_seconds: float) -> None:

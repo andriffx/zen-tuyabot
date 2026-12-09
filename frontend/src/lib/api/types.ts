@@ -87,6 +87,8 @@ export type DeviceDiagnosis = {
 
 export type ControlResult = {
 	success: boolean;
+	no_op?: boolean;
+	watchdog_cancelled?: boolean;
 	message: string;
 	device_id: number;
 	state: boolean | null;

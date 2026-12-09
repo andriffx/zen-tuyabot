@@ -84,6 +84,35 @@ def test_every_main_menu_button_replies(ready_db):
     assert len(set(replies)) == len(offered)
 
 
+def test_monitoring_buttons_edit_the_same_menu(ready_db, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    device_id = _device()
+    role_id = _setup_role(device_id, can_view=True, can_on=True, can_off=True)
+    telegram_users.upsert(8010, role_id)
+    status = AsyncMock(return_value={"success": True, "switch_on": True})
+    monkeypatch.setattr("tuyabot.infra.state_cache.get_status", status)
+    update = FakeUpdate("devices", 8010)
+    edit = AsyncMock()
+    update.callback_query.edit_message_text = edit
+
+    async def navigate():
+        context = FakeContext(8010)
+        await handlers.callback(update, context)
+        update.callback_query.data = "status"
+        await handlers.callback(update, context)
+
+    asyncio.run(navigate())
+
+    assert update.effective_message.sent == []
+    assert edit.await_count == 2
+    assert edit.await_args_list[0].args[0] == "📱 List Perangkat\n\n🔌 Pompa Air (plug)"
+    assert edit.await_args_list[1].args[0] == "📊 Status Perangkat\n\n🔌 Pompa Air: 🟢 NYALA"
+    for call in edit.await_args_list:
+        buttons = call.kwargs["reply_markup"].inline_keyboard
+        assert {button.callback_data for row in buttons for button in row} == {"status", "devices"}
+
+
 def test_tapping_account_replies(ready_db):
     device_id = _device()
     role_id = _setup_role(device_id, can_view=True, can_on=True, can_off=True)
@@ -162,6 +191,7 @@ def test_tapping_an_on_button_switches_the_device(ready_db, monkeypatch):
     asyncio.run(handlers.callback(update, context))
 
     assert calls == [("pompa", True)]
+    assert update.callback_query.edits == []
 
 
 def test_an_off_button_is_refused_for_a_role_that_has_no_off_right(ready_db, monkeypatch):

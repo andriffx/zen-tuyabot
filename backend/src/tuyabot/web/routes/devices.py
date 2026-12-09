@@ -208,65 +208,82 @@ async def _control(device_id: int, on: bool, principal: Principal, request: Requ
             detail=f"Tidak berizin {'menyalakan' if on else 'mematikan'} perangkat ini",
         )
 
-    result = await service.run_tuya(controller.controller.set_switch, device, on)
-    # A controller that misbehaves must not turn into a 500 for the dashboard:
-    # the failure is reported to the user like any other rejected command.
-    if not isinstance(result, dict):
-        result = {"success": False, "message": "balasan kontrol tidak valid"}
-
-    # A null ACK only means the device accepted the frame; it is not proof the
-    # relay moved. Tuya plugs acknowledge well-formed payloads targeting a DP
-    # that does not exist, so verify by reading the DP back, with retries —
-    # the same approach the reference implementation uses.
-    if result.get("success"):
-        verified: bool | None = None
-        for attempt in range(1, CONTROL_ATTEMPTS + 1):
-            await asyncio.sleep(CONTROL_VERIFY_DELAY)
-            verified = await service.run_tuya(controller.controller.switch_state, device)
-            if verified is on:
-                break
-            logger.info(
-                "[TUYA] %s verifikasi %d/%d: diharapkan %s, terbaca %s",
-                device["name"],
-                attempt,
-                CONTROL_ATTEMPTS,
-                on,
-                verified,
-            )
-            if attempt < CONTROL_ATTEMPTS:
-                result = await service.run_tuya(controller.controller.set_switch, device, on)
-                if not isinstance(result, dict) or not result.get("success"):
-                    break
-
-        if verified is not None and verified is not on:
-            result = {
-                "success": False,
-                "message": (
-                    f"Perangkat menjawab tetapi saklar tidak berubah "
-                    f"(diharapkan {'nyala' if on else 'mati'}). "
-                    "Periksa pemetaan DP switch."
-                ),
-            }
-
-    if result.get("success"):
-        state_cache.cache.invalidate(device["name"])
-        await state_cache.get_status(device, force=True)
-        devices_repo.mark_seen(device_id)
-        watchdog_module.sync_after_control(
-            watchdog_module.watchdog,
-            device,
-            on,
-            principal.role_id,
-            user_id=principal.actor_id,
-            user_name=principal.label,
-            actor_kind=principal.actor_kind,
-        )
-    else:
-        devices_repo.mark_seen(device_id, error=str(result.get("message", "")))
-
     actor_label = principal.label
     if principal.actor_kind == "api_key" and actor_label:
         actor_label = actor_label.removeprefix("api_key:")
+
+    async with service.control_lock(device_id):
+        result = await service.run_tuya(controller.controller.set_switch, device, on)
+        # A controller that misbehaves must not turn into a 500 for the dashboard:
+        # the failure is reported to the user like any other rejected command.
+        if not isinstance(result, dict):
+            result = {"success": False, "message": "balasan kontrol tidak valid"}
+        if result.get("no_op"):
+            watchdog_cancelled = watchdog_module.handle_unchanged_control(device, on, principal, actor_label)
+            state_cache.cache.invalidate(device["name"])
+            return {
+                "success": True,
+                "message": "",
+                "device_id": device_id,
+                "state": on,
+                "no_op": True,
+                "watchdog_cancelled": watchdog_cancelled,
+            }
+
+        # A null ACK only means the device accepted the frame; it is not proof the
+        # relay moved. Tuya plugs acknowledge well-formed payloads targeting a DP
+        # that does not exist, so verify by reading the DP back, with retries —
+        # the same approach the reference implementation uses.
+        if result.get("success"):
+            verified: bool | None = None
+            for attempt in range(1, CONTROL_ATTEMPTS + 1):
+                await asyncio.sleep(CONTROL_VERIFY_DELAY)
+                verified = await service.run_tuya(controller.controller.switch_state, device)
+                if verified is on:
+                    break
+                logger.info(
+                    "[TUYA] %s verifikasi %d/%d: diharapkan %s, terbaca %s",
+                    device["name"],
+                    attempt,
+                    CONTROL_ATTEMPTS,
+                    on,
+                    verified,
+                )
+                if attempt < CONTROL_ATTEMPTS:
+                    result = await service.run_tuya(controller.controller.set_switch, device, on)
+                    if not isinstance(result, dict):
+                        result = {"success": False, "message": "balasan kontrol tidak valid"}
+                    if not result.get("success"):
+                        break
+                    if result.get("no_op"):
+                        verified = on
+                        break
+
+            if verified is not None and verified is not on:
+                result = {
+                    "success": False,
+                    "message": (
+                        f"Perangkat menjawab tetapi saklar tidak berubah "
+                        f"(diharapkan {'nyala' if on else 'mati'}). "
+                        "Periksa pemetaan DP switch."
+                    ),
+                }
+
+        if result.get("success"):
+            state_cache.cache.invalidate(device["name"])
+            await state_cache.get_status(device, force=True)
+            devices_repo.mark_seen(device_id)
+            watchdog_module.sync_after_control(
+                watchdog_module.watchdog,
+                device,
+                on,
+                principal.role_id,
+                user_id=principal.actor_id,
+                user_name=principal.label,
+                actor_kind=principal.actor_kind,
+            )
+        else:
+            devices_repo.mark_seen(device_id, error=str(result.get("message", "")))
 
     logs.log_activity(
         device_id=device_id,

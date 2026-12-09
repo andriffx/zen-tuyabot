@@ -29,7 +29,11 @@ class FakeClient:
 
     def __init__(self, reply):
         self.reply = reply
+        self.state_reply = None
         self.calls: list[tuple[bool, int]] = []
+
+    def status(self):
+        return self.state_reply
 
     def set_status(self, on, switch=1, nowait=False):
         self.calls.append((on, switch))
@@ -55,6 +59,23 @@ def fake_entry(monkeypatch):
 
 
 DEVICE = {"id": 1, "name": "pompa", "dps": {"switch": 1}}
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_matching_switch_state_skips_the_write(fake_entry, on):
+    client = fake_entry(None)
+    client.state_reply = {"dps": {"1": on}}
+    result = controller_module.controller.set_switch(DEVICE, on)
+    assert result["success"] is True and result["no_op"] is True
+    assert client.calls == []
+
+
+def test_unknown_switch_state_still_sends_the_command(fake_entry):
+    client = fake_entry(None)
+    client.state_reply = {"dps": {"1": None}}
+    result = controller_module.controller.set_switch(DEVICE, False)
+    assert result["success"] is True and not result.get("no_op")
+    assert client.calls == [(False, 1)]
 
 
 @pytest.mark.parametrize(

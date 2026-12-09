@@ -126,6 +126,13 @@ class TuyaController:
             return {"success": False, "message": "perangkat tidak punya DP switch"}
 
         def action(client):
+            snapshot = client.status()
+            if isinstance(snapshot, dict) and not (snapshot.get("Error") or snapshot.get("Err")):
+                state = snapshot.get("dps", snapshot)
+                value = state.get(str(index)) if isinstance(state, dict) else None
+                if type(value) in (bool, int) and value == on:
+                    return {"success": True, "no_op": True}
+
             # tinytuya's signature is set_status(on, switch=1, nowait=False):
             # the VALUE comes first and the DP index second. Calling it as
             # set_status(index, on) inverted them, so the command targeted DP

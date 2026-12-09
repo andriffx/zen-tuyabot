@@ -53,11 +53,21 @@ def test_bot_menu_can_update_recipient_and_rejects_other_roles(ready_db):
     context = SimpleNamespace(user_data={"principal": guards.resolve(11)})
     asyncio.run(handlers.menu_text(update, context))
     keyboard = message.reply_text.await_args.kwargs["reply_markup"]
-    assert "Penerima notifikasi" in [button.text for row in keyboard.inline_keyboard for button in row]
+    assert [button.text for row in keyboard.inline_keyboard for button in row] == [
+        "👥 Daftar pengguna", "➕ Tambah pengguna", "🔔 Penerima notifikasi",
+    ]
 
-    update.callback_query = SimpleNamespace(data="manage:notify:12:1", answer=AsyncMock())
+    update.callback_query = SimpleNamespace(data="manage:notify:12:1", answer=AsyncMock(), edit_message_text=AsyncMock())
     asyncio.run(handlers.callback(update, context))
     assert telegram_users.get(12)["receive_notifications"] == 1
+    update.callback_query.edit_message_text.assert_awaited_once()
+    assert "Notifikasi: Aktif" in update.callback_query.edit_message_text.await_args.args[0]
+    keyboard = update.callback_query.edit_message_text.await_args.kwargs["reply_markup"]
+    assert [button.text for row in keyboard.inline_keyboard for button in row] == [
+        "🔕 Matikan notifikasi", "🛡️ Ubah role", "⏸️ Nonaktifkan", "🗑️ Hapus pengguna",
+        "↩️ Kembali ke manajemen",
+    ]
+    message.reply_text.assert_awaited_once()
 
     update.effective_user.id = 12
     context.user_data["principal"] = guards.resolve(12)
@@ -73,8 +83,9 @@ def test_superadmin_manages_registration_and_access_from_inline_menu(ready_db, m
     telegram_users.upsert(11, admin_role)
     refresh = AsyncMock()
     monkeypatch.setattr("tuyabot.telegram.manager.manager.refresh_user_menu", refresh)
+    menu = SimpleNamespace(edit_text=AsyncMock(), reply_text=AsyncMock())
     message = SimpleNamespace(text="12", reply_text=AsyncMock())
-    query = SimpleNamespace(data="", answer=AsyncMock())
+    query = SimpleNamespace(data="", answer=AsyncMock(), edit_message_text=menu.edit_text)
     update = SimpleNamespace(
         effective_chat=SimpleNamespace(type="private"), effective_message=message,
         effective_user=SimpleNamespace(id=11), callback_query=query,
@@ -83,14 +94,21 @@ def test_superadmin_manages_registration_and_access_from_inline_menu(ready_db, m
 
     async def click(data):
         query.data = data
+        update.callback_query = query
+        update.effective_message = menu
         await handlers.callback(update, context)
 
     async def manage():
         await click("manage:add")
+        update.callback_query = None
+        update.effective_message = message
         await handlers.menu_text(update, context)
-        buttons = message.reply_text.await_args.kwargs["reply_markup"].inline_keyboard
+        buttons = menu.edit_text.await_args.kwargs["reply_markup"].inline_keyboard
         assert f"manage:register:12:{operator}" in [button.callback_data for row in buttons for button in row]
+        previous_edits = menu.edit_text.await_count
         await click(f"manage:register:12:{operator}")
+        assert menu.edit_text.await_count == previous_edits + 1
+        assert "terdaftar" in menu.edit_text.await_args.args[0]
         assert telegram_users.get(12)["role_id"] == operator
         await click(f"manage:grant:12:{viewer}")
         assert telegram_users.get(12)["role_id"] == viewer
@@ -105,3 +123,5 @@ def test_superadmin_manages_registration_and_access_from_inline_menu(ready_db, m
 
     asyncio.run(manage())
     assert refresh.await_count == 3
+    message.reply_text.assert_not_awaited()
+    menu.reply_text.assert_not_awaited()

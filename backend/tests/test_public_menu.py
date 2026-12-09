@@ -224,7 +224,7 @@ def test_device_telegram_icon_is_saved_and_used_by_the_bot(client, login_as):
     asyncio.run(handlers.start(update, context))
     assert update.effective_message.markup.keyboard[0][0].text == "👨‍🔧 Pompa Air"
     asyncio.run(handlers.devices_command(update, context))
-    assert "👨‍🔧 *Pompa Air*" in update.effective_message.sent[-1]
+    assert update.effective_message.sent[-1] == "📱 List Perangkat\n\n👨‍🔧 Pompa Air (plug)"
 
     rejected = client.patch(url, json={"telegram_icon": "pompa air"})
     assert rejected.status_code == 422

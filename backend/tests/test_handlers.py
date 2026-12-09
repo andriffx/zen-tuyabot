@@ -110,6 +110,119 @@ def test_registered_operator_can_toggle_device(device, fake_switch):
     assert row["actor_label"] == "Andri Telegram"
 
 
+def test_already_on_does_not_restart_watchdog_or_notify_users(device, monkeypatch):
+    import asyncio
+    from unittest.mock import AsyncMock, Mock
+
+    grant("operator", device)
+    telegram_users.upsert(2001, _role("operator"))
+    monkeypatch.setattr(
+        controller_module.controller, "set_switch", Mock(return_value={"success": True, "no_op": True})
+    )
+    sync = Mock()
+    send = AsyncMock()
+    monkeypatch.setattr("tuyabot.telegram.watchdog.sync_after_control", sync)
+    monkeypatch.setattr("tuyabot.telegram.manager.manager.send", send)
+    update = FakeUpdate(2001)
+
+    asyncio.run(handlers.on_command(update, FakeContext(2001, ["pompa"])))
+
+    assert "sudah menyala" in update.effective_message.sent[-1]
+    assert logs.recent_activities() == []
+    sync.assert_not_called()
+    send.assert_not_awaited()
+
+
+@pytest.mark.parametrize(("web_role", "telegram_role", "first_channel", "takeover"), [
+    ("superadmin", "operator", "web", False),
+    ("admin", "operator", "web", False),
+    ("superadmin", "operator", "telegram", True),
+    ("operator", "superadmin", "web", True),
+    ("admin", "operator", "telegram", False),
+    ("operator", "operator", "telegram", False),
+])
+def test_overlapping_on_only_allows_superadmin_to_stop_watchdog(
+    device, monkeypatch, web_role, telegram_role, first_channel, takeover,
+):
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    from tuyabot.devices import service
+    from tuyabot.telegram import watchdog as watchdog_module
+    from tuyabot.web.deps import Principal
+    from tuyabot.web.routes import devices as web_devices
+
+    operator = _role("operator")
+    grant("operator", device)
+    telegram_users.upsert(2001, _role(telegram_role))
+    devices_repo.update(device, {"features": {"watchdog": True}, "watchdog_role_ids": [operator]})
+    registry.reload()
+    actor = Principal("web", 1, web_role.title(), _role(web_role), web_role)
+    update = FakeUpdate(2001)
+    writes = 0
+    relay_on = False
+    first_write = asyncio.Event()
+    settled = asyncio.Event()
+
+    async def run_tuya(fn, target, *args):
+        nonlocal writes
+        if fn == controller_module.controller.set_switch:
+            assert args == (True,)
+            if relay_on:
+                return {"success": True, "no_op": True}
+            writes += 1
+            first_write.set()
+            return {"success": True}
+        assert fn == controller_module.controller.switch_state
+        await settled.wait()
+        return relay_on
+
+    dog = watchdog_module.Watchdog()
+    monkeypatch.setattr(service, "run_tuya", run_tuya)
+    monkeypatch.setattr(web_devices, "CONTROL_VERIFY_DELAY", 0)
+    monkeypatch.setattr("tuyabot.infra.state_cache.get_status", AsyncMock())
+    monkeypatch.setattr(watchdog_module, "watchdog", dog)
+    monkeypatch.setattr("tuyabot.telegram.manager.manager.send", AsyncMock())
+
+    async def overlap():
+        nonlocal relay_on
+        web = web_devices._control(device, True, actor, None)
+        telegram = handlers.on_command(update, FakeContext(2001, ["pompa"]))
+        first, second = (web, telegram) if first_channel == "web" else (telegram, web)
+        first_task = asyncio.create_task(first)
+        await first_write.wait()
+        second_task = asyncio.create_task(second)
+        await asyncio.sleep(0)
+        relay_on = True
+        settled.set()
+        await first_task
+        return await second_task, dog.status().get(device)
+
+    result, watchdog_state = asyncio.run(asyncio.wait_for(overlap(), timeout=2))
+
+    assert writes == 1
+    activities = logs.recent_activities()
+    first_role = web_role if first_channel == "web" else telegram_role
+    first_source = "ui" if first_channel == "web" else "bot"
+    if takeover:
+        assert watchdog_state is None
+        assert [(row["action"], row["actor"]) for row in activities] == [
+            ("watchdog_cancelled", "bot" if first_channel == "web" else "ui"),
+            ("turn_on", first_source),
+        ]
+    else:
+        assert [(row["action"], row["actor"]) for row in activities] == [("turn_on", first_source)]
+        if first_role == "operator":
+            assert watchdog_state["user_id"] == (1 if first_channel == "web" else 2001)
+        else:
+            assert watchdog_state is None
+    if first_channel == "web":
+        assert ("watchdog dihentikan" if takeover else "sudah menyala") in update.effective_message.sent[-1]
+    else:
+        assert result["no_op"] is True
+        assert result.get("watchdog_cancelled", False) is takeover
+
+
 def test_telegram_control_notifies_superadmin_and_selected_users(device, fake_switch, monkeypatch):
     import asyncio
     from unittest.mock import AsyncMock

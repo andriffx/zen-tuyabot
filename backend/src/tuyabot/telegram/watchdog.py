@@ -14,13 +14,16 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..devices import controller, service
 from ..devices import dps as dps_module
 from ..infra import state_cache
 from ..storage.repos import audit, logs
 from ..storage.repos import devices as devices_repo
+
+if TYPE_CHECKING:
+    from ..web.deps import Principal
 
 logger = logging.getLogger(__name__)
 
@@ -129,7 +132,9 @@ class Watchdog:
         except Exception:
             logger.exception("[WATCHDOG] loop gagal untuk %s", device["name"])
         finally:
-            self._state.pop(device["id"], None)
+            if self._tasks.get(device["id"]) is asyncio.current_task():
+                self._tasks.pop(device["id"])
+                self._state.pop(device["id"], None)
 
     async def _switch_off(
         self,
@@ -140,8 +145,11 @@ class Watchdog:
         minutes: float = 0.0,
         power: float = 0.0,
     ) -> None:
-        result = await service.run_tuya(controller.controller.set_switch, device, False)
-        state_cache.cache.invalidate(device["name"])
+        async with service.control_lock(device["id"]):
+            result = await service.run_tuya(controller.controller.set_switch, device, False)
+            state_cache.cache.invalidate(device["name"])
+        if result.get("no_op"):
+            return
 
         logs.log_activity(
             device_id=device["id"],
@@ -211,6 +219,30 @@ class Watchdog:
         )
         for chat_id in telegram_users.notification_recipients(include_selected=True, exclude=user_id):
             await manager.send(chat_id, admin_text)
+
+
+def handle_unchanged_control(
+    device: dict[str, Any], on: bool, principal: Principal, actor_label: str | None,
+) -> bool:
+    """Return whether a Superadmin took over a running auto-off timer."""
+    device_id = device["id"]
+    if not on:
+        watchdog.cancel(device_id)
+        return False
+    if principal.role_slug != "superadmin" or watchdog.should_arm(device, principal.role_id):
+        return False
+    if not watchdog.cancel(device_id):
+        return False
+
+    logs.log_activity(
+        device_id=device_id,
+        user_id=principal.actor_id,
+        actor={"web": "ui", "telegram": "bot"}.get(principal.actor_kind, principal.actor_kind),
+        actor_label=actor_label,
+        action="watchdog_cancelled",
+        status="success",
+    )
+    return True
 
 
 def sync_after_control(

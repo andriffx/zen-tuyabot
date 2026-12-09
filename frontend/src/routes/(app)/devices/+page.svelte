@@ -77,7 +77,11 @@
 		busyId = device.id;
 		try {
 			const result = on ? await devicesApi.on(device.id) : await devicesApi.off(device.id);
-			if (result.success) {
+			if (result.watchdog_cancelled) {
+				toast.success(`${device.label} stays on. The watchdog was stopped.`);
+			} else if (result.no_op) {
+				toast.info(`${device.label} is already ${on ? 'on' : 'off'}`);
+			} else if (result.success) {
 				toast.success(`${device.label}: ${on ? 'turned on' : 'turned off'}`);
 			} else {
 				toast.error(result.message || 'Device is not responding');

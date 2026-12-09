@@ -3,7 +3,8 @@ import type { ActivityLog, LogPage } from '#lib/api/types';
 const activityActions: Record<string, [success: string, failed: string]> = {
 	turn_on: ['Dinyalakan', 'Gagal dinyalakan'],
 	turn_off: ['Dimatikan', 'Gagal dimatikan'],
-	watchdog_off: ['Dimatikan otomatis', 'Gagal dimatikan otomatis']
+	watchdog_off: ['Dimatikan otomatis', 'Gagal dimatikan otomatis'],
+	watchdog_cancelled: ['Watchdog dihentikan', 'Gagal menghentikan watchdog']
 };
 
 const activitySources: Record<string, string> = {
