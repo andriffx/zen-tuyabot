@@ -103,7 +103,17 @@
 	{:else if loading || !form}
 		<div class="grid gap-4 md:grid-cols-2">
 			{#each Array(4) as _, index (index)}
-				<Skeleton class="h-48 w-full rounded-xl" />
+				<Card aria-hidden="true">
+					<CardHeader><Skeleton class="h-5 w-28" /></CardHeader>
+					<CardContent class="space-y-4">
+						{#each Array(3) as _}
+							<div class="space-y-1">
+								<Skeleton class="h-4 w-32" />
+								<Skeleton class="h-8 w-full" />
+							</div>
+						{/each}
+					</CardContent>
+				</Card>
 			{/each}
 		</div>
 	{:else}

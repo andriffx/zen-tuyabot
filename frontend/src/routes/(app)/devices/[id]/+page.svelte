@@ -5,6 +5,7 @@
 	import { Button } from '#lib/components/ui/button';
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card';
 	import { Skeleton } from '#lib/components/ui/skeleton';
+	import TableSkeleton from '#lib/components/table-skeleton.svelte';
 	import {
 		Table,
 		TableBody,
@@ -96,7 +97,38 @@
 	</Button>
 
 	{#if loading}
-		<Skeleton class="h-64 w-full rounded-xl" />
+		<div class="flex flex-wrap justify-between gap-2" aria-hidden="true">
+			<div class="space-y-2">
+				<Skeleton class="h-7 w-32" />
+				<Skeleton class="h-4 w-56 max-w-full" />
+			</div>
+			{#if auth.can('manage_devices')}
+				<div class="flex flex-wrap gap-2">
+					<Skeleton class="h-8 w-28" />
+					<Skeleton class="h-8 w-36" />
+					<Skeleton class="h-8 w-16" />
+				</div>
+			{/if}
+		</div>
+		<div class="grid gap-4 md:grid-cols-2">
+			<Card>
+				<CardHeader><CardTitle class="text-base">Status</CardTitle></CardHeader>
+				<CardContent class="space-y-2" aria-hidden="true">
+					{#each Array(5) as _}
+						<div class="flex justify-between gap-2">
+							<Skeleton class="h-5 w-20" />
+							<Skeleton class="h-5 w-14" />
+						</div>
+					{/each}
+				</CardContent>
+			</Card>
+			<Card>
+				<CardHeader><CardTitle class="text-base">DPS mapping</CardTitle></CardHeader>
+				<CardContent>
+					<TableSkeleton columns={[{ label: 'Function' }, { label: 'DP' }, { label: 'Raw value' }]} rows={4} />
+				</CardContent>
+			</Card>
+		</div>
 	{:else if error || !device}
 		<div class="rounded-md border border-destructive/40 bg-destructive/5 p-4 text-sm">{error}</div>
 	{:else}

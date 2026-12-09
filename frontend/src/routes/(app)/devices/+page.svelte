@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Card, CardContent, CardFooter, CardHeader } from '#lib/components/ui/card';
 	import PaginatedList from '#lib/components/paginated-list.svelte';
 	import { Button } from '#lib/components/ui/button';
 	import { Skeleton } from '#lib/components/ui/skeleton';
@@ -139,7 +140,34 @@
 			{:else if loading}
 				<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
 					{#each Array(3) as _, index (index)}
-						<Skeleton class="h-48 w-full rounded-xl" />
+						<Card aria-hidden="true">
+							<CardHeader class="flex flex-row items-start justify-between gap-2">
+								<div class="space-y-2">
+									<Skeleton class="h-5 w-24" />
+									<Skeleton class="h-3 w-36" />
+								</div>
+								<div class="flex items-center gap-1">
+									<Skeleton class="h-5 w-9" />
+									{#if canManage}<Skeleton class="size-8" />{/if}
+								</div>
+							</CardHeader>
+							<CardContent class="grid grid-cols-3 gap-2">
+								{#each Array(3) as _}
+									<div class="space-y-1">
+										<Skeleton class="h-3 w-12 max-w-full" />
+										<Skeleton class="h-5 w-14 max-w-full" />
+									</div>
+								{/each}
+							</CardContent>
+							<CardFooter class="mt-auto flex-col items-start gap-3">
+								<Skeleton class="h-4 w-32" />
+								<div class="flex flex-wrap gap-2">
+									<Skeleton class="h-7 w-20" />
+									<Skeleton class="h-7 w-20" />
+									<Skeleton class="h-7 w-14" />
+								</div>
+							</CardFooter>
+						</Card>
 					{/each}
 				</div>
 			{:else if views.length === 0}

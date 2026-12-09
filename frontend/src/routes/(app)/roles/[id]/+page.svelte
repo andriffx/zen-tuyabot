@@ -5,6 +5,7 @@
 	import { Button } from '#lib/components/ui/button';
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card';
 	import { Skeleton } from '#lib/components/ui/skeleton';
+	import TableSkeleton from '#lib/components/table-skeleton.svelte';
 	import PermissionMatrix from '#lib/components/permission-matrix.svelte';
 	import { rolesApi } from '#lib/api';
 	import { ApiError } from '#lib/api/errors';
@@ -126,7 +127,40 @@
 	</Button>
 
 	{#if loading}
-		<Skeleton class="h-96 w-full rounded-xl" />
+		<div class="flex flex-wrap justify-between gap-2" aria-hidden="true">
+			<div class="space-y-2">
+				<Skeleton class="h-7 w-32" />
+				<Skeleton class="h-4 w-24" />
+			</div>
+			{#if canManage}<Skeleton class="h-8 w-32" />{/if}
+		</div>
+		<Card>
+			<CardHeader><CardTitle class="text-base">Permission</CardTitle></CardHeader>
+			<CardContent class="space-y-4" aria-hidden="true">
+				{#each Array(2) as _}
+					<div class="space-y-2 rounded-md border p-3">
+						<div class="flex items-center gap-2 border-b pb-2">
+							<Skeleton class="size-4" />
+							<Skeleton class="h-4 w-24" />
+						</div>
+						<div class="grid gap-2 sm:grid-cols-2">
+							{#each Array(2) as _}
+								<div class="flex items-center gap-2">
+									<Skeleton class="size-4" />
+									<Skeleton class="h-4 w-32" />
+								</div>
+							{/each}
+						</div>
+					</div>
+				{/each}
+			</CardContent>
+		</Card>
+		<Card>
+			<CardHeader><CardTitle class="text-base">Device access</CardTitle></CardHeader>
+			<CardContent>
+				<TableSkeleton columns={[{ label: 'Device' }, { label: 'View' }, { label: 'Turn on' }, { label: 'Turn off' }]} rows={3} />
+			</CardContent>
+		</Card>
 	{:else if error || !role}
 		<div class="rounded-md border border-destructive/40 bg-destructive/5 p-4 text-sm">
 			{error}
@@ -233,7 +267,7 @@
 		</Card>
 
 		<p class="text-xs text-muted-foreground">
-			{selected.length} permissions selected · {role.user_count} users
+			{selected.length} permissions selected · Telegram ({role.telegram_user_count}) · Web ({role.web_user_count})
 		</p>
 	{/if}
 </div>

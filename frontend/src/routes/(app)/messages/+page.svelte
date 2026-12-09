@@ -86,7 +86,20 @@
 			{#if error}
 				<div class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">{error}</div>
 			{:else if loading}
-				<Skeleton class="h-48 w-full rounded-xl" />
+				<Card aria-hidden="true">
+					<CardHeader><Skeleton class="h-5 w-28" /></CardHeader>
+					<CardContent class="divide-y">
+						{#each Array(3) as _}
+							<div class="space-y-2 py-4 first:pt-0 last:pb-0">
+								<div class="flex items-center justify-between gap-2">
+									<Skeleton class="h-4 w-24" />
+									<Skeleton class="h-7 w-20" />
+								</div>
+								<Skeleton class="h-16 w-full" />
+							</div>
+						{/each}
+					</CardContent>
+				</Card>
 			{:else}
 				{#each Object.entries(groupByCategory(visibleItems)) as [group, groupMessages] (group)}
 					<Card>

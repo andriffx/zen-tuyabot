@@ -148,7 +148,14 @@
 			<CardHeader><CardTitle class="text-base">Power consumption</CardTitle></CardHeader>
 			<CardContent>
 				{#if loading}
-					<Skeleton class="h-36 w-full" />
+					<div class="space-y-1" aria-hidden="true">
+						<Skeleton class="aspect-[36/7] w-full" />
+						<div class="flex flex-wrap justify-between gap-2">
+							<Skeleton class="h-4 w-24" />
+							<Skeleton class="h-4 w-16" />
+							<Skeleton class="h-4 w-24" />
+						</div>
+					</div>
 				{:else}
 					<PowerSparkline points={model?.power.points ?? []} max={model?.power.max ?? 0} />
 				{/if}
@@ -179,5 +186,5 @@
 		</Card>
 	</div>
 
-	<RecentActivity items={model?.activity ?? []} />
+	<RecentActivity items={model?.activity ?? []} {loading} />
 </div>

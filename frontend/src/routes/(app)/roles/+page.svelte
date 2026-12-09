@@ -114,7 +114,16 @@
 			{:else if loading}
 				<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
 					{#each Array(4) as _, index (index)}
-						<Skeleton class="h-36 w-full rounded-xl" />
+						<Card aria-hidden="true">
+							<CardHeader class="space-y-2">
+								<Skeleton class="h-5 w-28" />
+								<Skeleton class="h-3 w-16" />
+							</CardHeader>
+							<CardContent class="space-y-3">
+								<Skeleton class="h-5 w-36" />
+								<Skeleton class="h-7 w-28" />
+							</CardContent>
+						</Card>
 					{/each}
 				</div>
 			{:else}
@@ -135,7 +144,7 @@
 							</CardHeader>
 							<CardContent class="space-y-3 text-sm">
 								<p class="text-muted-foreground">
-									{role.permissions.length} permission · {role.user_count} users
+									{role.permissions.length} permissions · Telegram ({role.telegram_user_count}) · Web ({role.web_user_count})
 								</p>
 								<div class="flex gap-2">
 									<Button size="sm" variant="outline" href="/roles/{role.id}">

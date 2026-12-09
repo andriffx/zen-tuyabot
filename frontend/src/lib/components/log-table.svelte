@@ -1,7 +1,7 @@
 <script lang="ts" generics="T">
 	import { Button } from '#lib/components/ui/button';
 	import PageControls from '#lib/components/page-controls.svelte';
-	import { Skeleton } from '#lib/components/ui/skeleton';
+	import TableSkeleton from '#lib/components/table-skeleton.svelte';
 	import {
 		Table,
 		TableBody,
@@ -110,7 +110,7 @@
 			<Button variant="link" size="sm" onclick={load}>Try again</Button>
 		</div>
 	{:else if loading && items.length === 0}
-		<Skeleton class="h-48 w-full rounded-xl" />
+		<TableSkeleton {columns} />
 	{:else if items.length === 0}
 		<div class="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
 			{emptyText}

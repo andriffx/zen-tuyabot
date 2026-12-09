@@ -181,6 +181,8 @@ export type Role = {
 	is_system: number;
 	is_protected: number;
 	user_count: number;
+	web_user_count: number;
+	telegram_user_count: number;
 };
 
 export type PermissionCategory = { name: string; permissions: string[] };

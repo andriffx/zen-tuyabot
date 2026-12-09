@@ -166,7 +166,29 @@
 			{:else if loading}
 				<div class="grid gap-4 md:grid-cols-2">
 					{#each Array(2) as _, index (index)}
-						<Skeleton class="h-44 w-full rounded-xl" />
+						<Card aria-hidden="true">
+							<CardHeader class="flex flex-row items-start justify-between gap-2">
+								<div class="space-y-2">
+									<Skeleton class="h-5 w-28" />
+									<Skeleton class="h-3 w-24" />
+								</div>
+								<Skeleton class="h-5 w-16" />
+							</CardHeader>
+							<CardContent class="space-y-3">
+								<div class="flex items-center gap-2">
+									<Skeleton class="h-4 w-8 rounded-full" />
+									<Skeleton class="h-4 w-12" />
+									<Skeleton class="ml-auto h-3 w-28" />
+								</div>
+								{#if canManage}
+									<div class="flex flex-wrap gap-2">
+										<Skeleton class="h-7 w-14" />
+										<Skeleton class="h-7 w-24" />
+										<Skeleton class="h-7 w-16" />
+									</div>
+								{/if}
+							</CardContent>
+						</Card>
 					{/each}
 				</div>
 			{:else if bots.length === 0}

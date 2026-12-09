@@ -105,10 +105,8 @@
 			<AlertTitle>Could not load</AlertTitle>
 			<AlertDescription>{error}</AlertDescription>
 		</Alert>
-	{:else if loading}
-		<Skeleton class="h-28 w-full rounded-xl" />
 	{:else}
-		<HealthCards {health} />
+		<HealthCards {health} loading={loading && !health} />
 	{/if}
 
 	{#if maintenance}
@@ -124,7 +122,14 @@
 		<Card>
 			<CardHeader><CardTitle class="text-base">Database statistics</CardTitle></CardHeader>
 			<CardContent class="space-y-2 text-sm">
-				{#if stats}
+				{#if loading && !stats}
+					{#each Array(4) as _}
+						<div class="flex justify-between gap-4" aria-hidden="true">
+							<Skeleton class="h-5 w-24" />
+							<Skeleton class="h-5 w-16" />
+						</div>
+					{/each}
+				{:else if stats}
 					<div class="flex justify-between gap-4">
 						<span class="text-muted-foreground">Path</span>
 						<span class="truncate font-mono text-xs">{stats.database.path}</span>
@@ -161,7 +166,17 @@
 		<Card>
 			<CardHeader><CardTitle class="text-base">Maintenance</CardTitle></CardHeader>
 			<CardContent class="space-y-3 text-sm">
-				{#if canMaintenance}
+				{#if canMaintenance && loading && !health}
+					<div class="space-y-3" aria-hidden="true">
+						<Skeleton class="h-5 w-16 rounded-full" />
+						{#each Array(2) as _}
+							<div class="space-y-1">
+								<Skeleton class="h-4 w-28" />
+								<Skeleton class="h-8 w-full" />
+							</div>
+						{/each}
+					</div>
+				{:else if canMaintenance}
 					<div class="flex items-center gap-2">
 						<Switch
 							checked={maintenance}

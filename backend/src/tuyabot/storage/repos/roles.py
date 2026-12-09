@@ -12,9 +12,10 @@ SELECT_WITH_COUNTS = """
            r.rate_limit_per_minute, r.is_system, r.is_protected,
            (
                SELECT COUNT(*) FROM web_users w WHERE w.role_id = r.id
-           ) + (
+           ) AS web_user_count,
+           (
                SELECT COUNT(*) FROM telegram_users t WHERE t.role_id = r.id
-           ) AS user_count
+           ) AS telegram_user_count
     FROM roles r
 """
 
@@ -22,6 +23,7 @@ SELECT_WITH_COUNTS = """
 def _row_to_dict(row) -> dict[str, Any]:
     data = dict(row)
     data["permissions"] = json.loads(data["permissions"] or "[]")
+    data["user_count"] = data["web_user_count"] + data["telegram_user_count"]
     return data
 
 

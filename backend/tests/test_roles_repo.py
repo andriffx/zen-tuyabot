@@ -66,7 +66,10 @@ def test_user_count_aggregates_web_and_telegram(ready):
             "INSERT INTO telegram_users (telegram_id, role_id) VALUES (111, ?)",
             (viewer["id"],),
         )
-    assert roles.get(viewer["id"])["user_count"] == 2
+    role = roles.get(viewer["id"])
+    assert role["user_count"] == 2
+    assert role["web_user_count"] == 1
+    assert role["telegram_user_count"] == 1
 
 
 def test_roles_referencing_reports_every_table(ready):
