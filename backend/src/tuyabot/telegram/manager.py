@@ -64,7 +64,7 @@ class BotManager:
     def status(self) -> dict[int, str]:
         return dict(self._status)
 
-    async def send(self, chat_id: int, text: str) -> bool:
+    async def send(self, chat_id: int, text: str, *, parse_mode: str = "Markdown") -> bool:
         """Send a message through the first running bot.
 
         Used by the watchdog, which has no Update to reply to. Failure is
@@ -78,17 +78,17 @@ class BotManager:
             return False
 
         application = applications[0]
-        for parse_mode in ("Markdown", None):
-            # An operator edit with a stray * or _ makes Telegram reject the
-            # Markdown; retrying as plain text still delivers the news.
+        # User-edited Markdown templates can contain unmatched formatting.
+        modes = (parse_mode, None) if parse_mode == "Markdown" else (parse_mode,)
+        for mode in modes:
             try:
                 await application.bot.send_message(
-                    chat_id=chat_id, text=text, parse_mode=parse_mode
+                    chat_id=chat_id, text=text, parse_mode=mode
                 )
                 return True
             except Exception as exc:  # network, blocked bot, unknown chat
                 logger.warning(
-                    "[TELEGRAM] gagal kirim ke %s (parse_mode=%s): %s", chat_id, parse_mode, exc
+                    "[TELEGRAM] gagal kirim ke %s (parse_mode=%s): %s", chat_id, mode, exc
                 )
         return False
 

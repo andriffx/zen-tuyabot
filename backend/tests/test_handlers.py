@@ -223,13 +223,27 @@ def test_overlapping_on_only_allows_superadmin_to_stop_watchdog(
         assert result.get("watchdog_cancelled", False) is takeover
 
 
-def test_telegram_control_notifies_superadmin_and_selected_users(device, fake_switch, monkeypatch):
+@pytest.mark.parametrize(
+    ("on", "failure", "action", "status", "detail"),
+    [
+        (True, None, "🟢 NYALA", "✅ Berhasil dinyalakan", None),
+        (False, None, "🔴 MATI", "✅ Berhasil dimatikan", None),
+        (True, {"unreachable": True}, "🟢 NYALA", "❌ Gagal menyalakan", "Perangkat tidak dapat dijangkau."),
+        (False, {}, "🔴 MATI", "❌ Gagal mematikan", "Periksa status perangkat sebelum mencoba lagi."),
+    ],
+)
+def test_telegram_control_notifies_superadmin_and_selected_users(
+    device, fake_switch, monkeypatch, on, failure, action, status, detail,
+):
     import asyncio
     from unittest.mock import AsyncMock
 
     operator = _role("operator")
     grant("operator", device)
-    devices_repo.update(device, {"features": {"watchdog": True}, "watchdog_role_ids": [operator]})
+    devices_repo.update(device, {
+        "features": {"watchdog": True}, "watchdog_role_ids": [operator],
+        "label": "Pompa <Utama>", "telegram_icon": "💧",
+    })
     registry.reload()
     for uid, role in ((2001, operator), (2002, _role("superadmin")), (2003, operator), (2004, operator)):
         telegram_users.upsert(uid, role)
@@ -238,10 +252,33 @@ def test_telegram_control_notifies_superadmin_and_selected_users(device, fake_sw
     send = AsyncMock()
     monkeypatch.setattr("tuyabot.telegram.manager.manager.send", send)
 
-    asyncio.run(handlers.on_command(FakeUpdate(2001), FakeContext(2001, ["pompa"])))
+    fake_switch["on"] = not on
+    if failure is not None:
+        result = {"success": False, "message": "balasan mentah perangkat", **failure}
+        monkeypatch.setattr(controller_module.controller, "set_switch", lambda *args: result)
+    update = FakeUpdate(2001)
+    update.effective_user.full_name = "Andri & Tim"
+    update.effective_user.username = "andri_tim" if on else None
+    command = handlers.on_command if on else handlers.off_command
+    asyncio.run(command(update, FakeContext(2001, ["pompa"])))
 
     assert [call.args[0] for call in send.await_args_list] == [2002, 2003]
-    assert all("Pompa - Dinyalakan" in call.args[1] for call in send.await_args_list)
+    for call in send.await_args_list:
+        message = call.args[1]
+        assert call.kwargs == {"parse_mode": "HTML"}
+        assert "<b>Notifikasi Kontrol Perangkat</b>" in message
+        assert "<b>Pengguna</b> Andri &amp; Tim" in message
+        assert ("@andri_tim" in message) is on
+        assert "<b>ID Telegram</b> <code>2001</code>" in message
+        assert f"<b>Role</b> {roles.get(operator)['name']}" in message
+        assert f"<b>Aksi</b> 💧 Pompa &lt;Utama&gt; → {action}" in message
+        assert "<b>Waktu</b> <code>" in message
+        assert f"<b>Status</b> {status}" in message
+        assert "balasan mentah perangkat" not in message
+        if detail:
+            assert f"<b>Detail</b> {detail}" in message
+        else:
+            assert "<b>Detail</b>" not in message
 
 
 def test_viewer_cannot_toggle(device, fake_switch):

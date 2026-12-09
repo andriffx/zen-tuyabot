@@ -8,6 +8,8 @@ the bot immediately.
 from __future__ import annotations
 
 import logging
+from datetime import datetime
+from html import escape
 from typing import Any
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Message, ReplyKeyboardMarkup, Update
@@ -384,12 +386,30 @@ async def _toggle(update: Update, context: ContextTypes.DEFAULT_TYPE, on: bool) 
         include_selected=watchdog_module.watchdog.should_arm(device, principal.role_id), exclude=principal.actor_id,
     )
     if recipients:
-        action = ("Dinyalakan" if on else "Dimatikan") if result.get("success") else (
-            "Gagal dinyalakan" if on else "Gagal dimatikan"
+        action = "🟢 NYALA" if on else "🔴 MATI"
+        if result.get("success"):
+            status = "✅ Berhasil dinyalakan" if on else "✅ Berhasil dimatikan"
+        else:
+            status = "❌ Gagal menyalakan" if on else "❌ Gagal mematikan"
+            detail = "Perangkat tidak dapat dijangkau." if result.get("unreachable") else "Periksa status perangkat sebelum mencoba lagi."
+            status += f"\n💬 <b>Detail</b> {detail}"
+
+        name = escape(actor_label or str(principal.actor_id))
+        username = getattr(update.effective_user, "username", None)
+        if username:
+            name += f" (@{escape(username)})"
+        timestamp = datetime.now().astimezone().strftime("%d/%m/%Y %H:%M:%S %Z")
+        text = (
+            "🚨 <b>Notifikasi Kontrol Perangkat</b>\n\n"
+            f"👤 <b>Pengguna</b> {name}\n"
+            f"🆔 <b>ID Telegram</b> <code>{principal.actor_id}</code>\n"
+            f"🏷️ <b>Role</b> {escape(_role_name(principal) or 'Publik')}\n\n"
+            f"🔧 <b>Aksi</b> {escape(_device_icon(device))} {escape(device['label'])} → {action}\n"
+            f"⏰ <b>Waktu</b> <code>{timestamp}</code>\n"
+            f"📌 <b>Status</b> {status}"
         )
-        text = f"🔔 Kontrol perangkat\n\n{device['label']} - {action}\nOleh {actor_label or principal.actor_id} · Telegram Bot"
         for chat_id in recipients:
-            await manager.send(chat_id, text)
+            await manager.send(chat_id, text, parse_mode="HTML")
 
 
 async def on_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
