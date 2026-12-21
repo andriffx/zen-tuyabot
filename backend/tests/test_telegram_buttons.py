@@ -24,12 +24,22 @@ class FakeQuery:
 class FakeMessage:
     def __init__(self) -> None:
         self.sent: list[str] = []
+        self.edits: list[str] = []
         self.text = None
         self.markup = None
+
+    @property
+    def reply_markup(self):
+        return self.markup
 
     async def reply_text(self, text, **kwargs):
         self.sent.append(text)
         self.markup = kwargs.get("reply_markup")
+
+    async def edit_text(self, text, **kwargs):
+        self.edits.append(text)
+        self.markup = kwargs.get("reply_markup")
+        return self
 
 
 class FakeUpdate:
@@ -187,11 +197,14 @@ def test_tapping_an_on_button_switches_the_device(ready_db, monkeypatch):
     asyncio.run(handlers.menu_text(menu, context))
     on_button = menu.effective_message.markup.inline_keyboard[0][0]
     update = FakeUpdate(on_button.callback_data, 8003)
+    update.effective_message.markup = menu.effective_message.markup
 
     asyncio.run(handlers.callback(update, context))
 
     assert calls == [("pompa", True)]
-    assert update.callback_query.edits == []
+    assert update.effective_message.edits == ["⏳ Mengirim perintah…", "✅ Pompa Air berhasil dinyalakan"]
+    assert update.effective_message.markup == menu.effective_message.markup
+    assert update.effective_message.sent == []
 
 
 def test_an_off_button_is_refused_for_a_role_that_has_no_off_right(ready_db, monkeypatch):

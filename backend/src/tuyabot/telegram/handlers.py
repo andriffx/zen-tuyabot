@@ -314,7 +314,11 @@ async def _toggle(update: Update, context: ContextTypes.DEFAULT_TYPE, on: bool) 
     if not actor_label or actor_label == str(principal.actor_id):
         actor_label = getattr(update.effective_user, "full_name", None)
 
-    await _reply(update, _msg("control.pending", device=device["label"]))
+    menu_message = update.effective_message if getattr(update, "callback_query", None) is not None else None
+    controls = menu_message.reply_markup if menu_message is not None else None
+    pending_message = await _reply(update, _msg("control.pending", device=device["label"]), menu_message=menu_message)
+    if pending_message is None:
+        pending_message = menu_message
     watchdog_cancelled = False
     async with device_service.control_lock(device["id"]):
         result = await device_service.run_tuya(controller.controller.set_switch, device, on)
@@ -350,9 +354,10 @@ async def _toggle(update: Update, context: ContextTypes.DEFAULT_TYPE, on: bool) 
 
     if result.get("no_op"):
         if watchdog_cancelled:
-            await _reply(update, f"✅ {device['label']} tetap menyala dan watchdog dihentikan.")
+            text = f"✅ {device['label']} tetap menyala dan watchdog dihentikan."
         else:
-            await _reply(update, f"ℹ️ {device['label']} sudah {'menyala' if on else 'mati'}.")
+            text = f"ℹ️ {device['label']} sudah {'menyala' if on else 'mati'}."
+        await _reply(update, text, reply_markup=controls, menu_message=pending_message)
         return
 
     logs.log_activity(
@@ -366,20 +371,18 @@ async def _toggle(update: Update, context: ContextTypes.DEFAULT_TYPE, on: bool) 
     )
     if result.get("success"):
         key = "control.ok_on" if on else "control.ok_off"
-        await _reply(update, _msg(key, device=device["label"]))
+        text = _msg(key, device=device["label"])
     else:
         # The controller says whether the device was unreachable; guessing from
         # the message text mislabels a DP error as a network one and vice versa.
         key = "control.offline" if result.get("unreachable") else "control.fail"
-        await _reply(
-            update,
-            _msg(
-                key,
-                action="menyalakan" if on else "mematikan",
-                device=device["label"],
-                message=result.get("message", "perangkat tidak merespons"),
-            ),
+        text = _msg(
+            key,
+            action="menyalakan" if on else "mematikan",
+            device=device["label"],
+            message=result.get("message", "perangkat tidak merespons"),
         )
+    await _reply(update, text, reply_markup=controls, menu_message=pending_message)
 
     from .manager import manager
     recipients = telegram_users.notification_recipients(

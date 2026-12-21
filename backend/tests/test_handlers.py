@@ -110,6 +110,56 @@ def test_registered_operator_can_toggle_device(device, fake_switch):
     assert row["actor_label"] == "Andri Telegram"
 
 
+@pytest.mark.parametrize(("source", "outcome", "final_text"), [
+    ("command", "success", "berhasil dimatikan"),
+    ("button", "success", "berhasil dinyalakan"),
+    ("button", "no_op", "sudah menyala"),
+    ("button", "failure", "Gagal menyalakan"),
+    ("stale_button", "success", "berhasil dinyalakan"),
+])
+async def test_control_updates_the_pending_message(device, fake_switch, monkeypatch, source, outcome, final_text):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, call
+
+    from telegram.error import BadRequest
+
+    grant("operator", device)
+    telegram_users.upsert(2001, _role("operator"))
+    if outcome != "success":
+        result = {"success": True, "no_op": True} if outcome == "no_op" else {"success": False, "message": "DP error"}
+        monkeypatch.setattr(controller_module.controller, "set_switch", lambda *args: result)
+
+    update = FakeUpdate(2001)
+    pending = SimpleNamespace(edit_text=AsyncMock())
+    message = update.effective_message
+    message.reply_text = AsyncMock(return_value=pending)
+    if source == "command":
+        fake_switch["on"] = True
+        await handlers.off_command(update, FakeContext(2001, ["pompa"]))
+        pending.edit_text.assert_awaited_once()
+        assert final_text in pending.edit_text.await_args.args[0]
+    else:
+        markup = object()
+        message.reply_markup = markup
+        message.edit_text = AsyncMock(return_value=message)
+        if source == "stale_button":
+            message.edit_text.side_effect = BadRequest("Message can't be edited")
+        update.callback_query = SimpleNamespace(data="on:pompa", answer=AsyncMock())
+        await handlers.callback(update, FakeContext(2001))
+
+        update.callback_query.answer.assert_awaited_once()
+        assert message.edit_text.await_args_list[0] == call("⏳ Mengirim perintah…", reply_markup=None)
+        final_edit = pending.edit_text if source == "stale_button" else message.edit_text
+        assert final_text in final_edit.await_args.args[0]
+        assert final_edit.await_args.kwargs == {"reply_markup": markup}
+        if source == "button":
+            assert message.edit_text.await_count == 2
+            message.reply_text.assert_not_awaited()
+            return
+
+    message.reply_text.assert_awaited_once_with("⏳ Mengirim perintah…", reply_markup=None)
+
+
 def test_already_on_does_not_restart_watchdog_or_notify_users(device, monkeypatch):
     import asyncio
     from unittest.mock import AsyncMock, Mock
