@@ -110,14 +110,15 @@ def test_registered_operator_can_toggle_device(device, fake_switch):
     assert row["actor_label"] == "Andri Telegram"
 
 
-@pytest.mark.parametrize(("source", "outcome", "final_text"), [
-    ("command", "success", "berhasil dimatikan"),
-    ("button", "success", "berhasil dinyalakan"),
-    ("button", "no_op", "sudah menyala"),
-    ("button", "failure", "Gagal menyalakan"),
-    ("stale_button", "success", "berhasil dinyalakan"),
+@pytest.mark.parametrize(("source", "action", "outcome", "final_text"), [
+    ("command", "off", "success", "berhasil dimatikan"),
+    ("button", "on", "success", "berhasil dinyalakan"),
+    ("button", "off", "success", "berhasil dimatikan"),
+    ("button", "on", "no_op", "sudah menyala"),
+    ("button", "on", "failure", "Gagal menyalakan"),
+    ("stale_button", "on", "success", "berhasil dinyalakan"),
 ])
-async def test_control_updates_the_pending_message(device, fake_switch, monkeypatch, source, outcome, final_text):
+async def test_control_updates_the_pending_message(device, fake_switch, monkeypatch, source, action, outcome, final_text):
     from types import SimpleNamespace
     from unittest.mock import AsyncMock, call
 
@@ -133,8 +134,8 @@ async def test_control_updates_the_pending_message(device, fake_switch, monkeypa
     pending = SimpleNamespace(edit_text=AsyncMock())
     message = update.effective_message
     message.reply_text = AsyncMock(return_value=pending)
+    fake_switch["on"] = action == "off"
     if source == "command":
-        fake_switch["on"] = True
         await handlers.off_command(update, FakeContext(2001, ["pompa"]))
         pending.edit_text.assert_awaited_once()
         assert final_text in pending.edit_text.await_args.args[0]
@@ -144,14 +145,14 @@ async def test_control_updates_the_pending_message(device, fake_switch, monkeypa
         message.edit_text = AsyncMock(return_value=message)
         if source == "stale_button":
             message.edit_text.side_effect = BadRequest("Message can't be edited")
-        update.callback_query = SimpleNamespace(data="on:pompa", answer=AsyncMock())
+        update.callback_query = SimpleNamespace(data=f"{action}:pompa", answer=AsyncMock())
         await handlers.callback(update, FakeContext(2001))
 
         update.callback_query.answer.assert_awaited_once()
         assert message.edit_text.await_args_list[0] == call("⏳ Mengirim perintah…", reply_markup=None)
         final_edit = pending.edit_text if source == "stale_button" else message.edit_text
         assert final_text in final_edit.await_args.args[0]
-        assert final_edit.await_args.kwargs == {"reply_markup": markup}
+        assert final_edit.await_args.kwargs == {"reply_markup": markup if outcome == "failure" else None}
         if source == "button":
             assert message.edit_text.await_count == 2
             message.reply_text.assert_not_awaited()

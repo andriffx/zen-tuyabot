@@ -357,7 +357,7 @@ async def _toggle(update: Update, context: ContextTypes.DEFAULT_TYPE, on: bool) 
             text = f"✅ {device['label']} tetap menyala dan watchdog dihentikan."
         else:
             text = f"ℹ️ {device['label']} sudah {'menyala' if on else 'mati'}."
-        await _reply(update, text, reply_markup=controls, menu_message=pending_message)
+        await _reply(update, text, menu_message=pending_message)
         return
 
     logs.log_activity(
@@ -382,7 +382,7 @@ async def _toggle(update: Update, context: ContextTypes.DEFAULT_TYPE, on: bool) 
             device=device["label"],
             message=result.get("message", "perangkat tidak merespons"),
         )
-    await _reply(update, text, reply_markup=controls, menu_message=pending_message)
+    await _reply(update, text, reply_markup=None if result.get("success") else controls, menu_message=pending_message)
 
     from .manager import manager
     recipients = telegram_users.notification_recipients(

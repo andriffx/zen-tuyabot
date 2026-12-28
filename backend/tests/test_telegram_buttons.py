@@ -203,7 +203,7 @@ def test_tapping_an_on_button_switches_the_device(ready_db, monkeypatch):
 
     assert calls == [("pompa", True)]
     assert update.effective_message.edits == ["⏳ Mengirim perintah…", "✅ Pompa Air berhasil dinyalakan"]
-    assert update.effective_message.markup == menu.effective_message.markup
+    assert update.effective_message.markup is None
     assert update.effective_message.sent == []
 
 
