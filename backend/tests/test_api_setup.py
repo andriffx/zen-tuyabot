@@ -52,11 +52,32 @@ def test_setup_creates_superadmin_and_logs_in(fresh_client):
     response = setup(client, csrf)
     assert response.status_code == 200
     assert response.json()["csrf_token"]
+    assert all("Max-Age=604800" in cookie for cookie in response.headers.get_list("set-cookie"))
 
     me = client.get("/api/auth/me").json()
     assert me["username"] == "root"
     assert me["role"]["slug"] == "superadmin"
     assert "manage_users" in me["permissions"]
+
+
+def test_login_session_survives_inactivity_until_absolute_expiry(fresh_client):
+    client, csrf = fresh_client
+    password = "password-panjang"
+    initial = setup(client, csrf, password=password)
+    assert initial.status_code == 200
+    assert client.post("/api/auth/logout", headers={"X-CSRF-Token": initial.json()["csrf_token"]}).status_code == 200
+
+    login = client.post("/api/auth/login", json={"username": "root", "password": password})
+    assert login.status_code == 200
+    assert all("Max-Age=604800" in cookie for cookie in login.headers.get_list("set-cookie"))
+
+    with db.connection(immediate=True) as cur:
+        cur.execute("UPDATE web_sessions SET last_seen_at = datetime('now', 'localtime', '-25 hours')")
+    assert client.get("/api/auth/me").status_code == 200
+
+    with db.connection(immediate=True) as cur:
+        cur.execute("UPDATE web_sessions SET expires_at = datetime('now', 'localtime', '-1 second')")
+    assert client.get("/api/auth/me").status_code == 401
 
 
 def test_setup_runs_only_once(fresh_client):

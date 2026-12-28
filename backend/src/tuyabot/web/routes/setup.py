@@ -8,9 +8,10 @@ from fastapi import APIRouter, HTTPException, Request, Response
 
 from ...access import sessions
 from ...access.sessions import csrf_token
+from ...settings import service as settings_service
 from ...storage import db
 from ...storage.repos import app_state, audit, roles, web_users
-from ..auth_state import CSRF_COOKIE, SESSION_COOKIE
+from .auth import set_session_cookie
 
 router = APIRouter(prefix="/api/setup", tags=["setup"])
 
@@ -68,17 +69,14 @@ async def run_setup(payload: dict[str, Any], request: Request, response: Respons
     app_state.reset_cache()
     app_state.set("setup_complete", True)
 
+    ttl = settings_service.get_int("security.session_ttl_hours")
     token = sessions.create(
         user_id,
-        ttl_hours=12,
+        ttl_hours=ttl,
         ip=request.client.host if request.client else None,
         user_agent=request.headers.get("user-agent", ""),
     )
-    secure = False
-    response.set_cookie(SESSION_COOKIE, token, httponly=True, samesite="lax", secure=secure, path="/")
-    response.set_cookie(
-        CSRF_COOKIE, csrf_token(token), httponly=False, samesite="lax", secure=secure, path="/"
-    )
+    set_session_cookie(response, token, ttl_hours=ttl)
 
     audit.write(
         "web",

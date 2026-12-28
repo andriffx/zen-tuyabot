@@ -79,8 +79,8 @@ DEFS: tuple[SettingDef, ...] = (
     _s("tuya.threads", "int", 4, "tuya", "Jumlah thread I/O perangkat", minimum=1, maximum=32),
     _s("tuya.scan_timeout_seconds", "float", 20.0, "tuya", "Batas waktu scan LAN (detik)", minimum=5, maximum=120),
     # ── security ──
-    _s("security.session_ttl_hours", "int", 12, "security", "Umur sesi (jam)", minimum=1, maximum=720),
-    _s("security.session_idle_minutes", "int", 60, "security", "Idle timeout sesi (menit)", minimum=5, maximum=1440),
+    _s("security.session_ttl_hours", "int", 168, "security", "Umur sesi (jam)", minimum=1, maximum=720),
+    _s("security.session_idle_minutes", "int", 0, "security", "Idle timeout sesi (menit, 0 = nonaktif)", minimum=0, maximum=1440),
     _s("security.cookie_secure", "bool", False, "security", "Cookie hanya lewat HTTPS"),
     _s("security.login_max_attempts", "int", 5, "security", "Batas gagal login per user", minimum=1, maximum=100),
     _s("security.login_ip_max_attempts", "int", 20, "security", "Batas gagal login per IP", minimum=1, maximum=1000),

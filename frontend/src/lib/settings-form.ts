@@ -45,7 +45,7 @@ const FIELD_LABELS: Record<string, string> = {
 	'tuya.threads': 'Device I/O threads',
 	'tuya.scan_timeout_seconds': 'LAN scan timeout (seconds)',
 	'security.session_ttl_hours': 'Session lifetime (hours)',
-	'security.session_idle_minutes': 'Session idle timeout (minutes)',
+	'security.session_idle_minutes': 'Session idle timeout (minutes, 0 = disabled)',
 	'security.cookie_secure': 'Require HTTPS for session cookies',
 	'security.login_max_attempts': 'Failed login limit per user',
 	'security.login_ip_max_attempts': 'Failed login limit per IP address',

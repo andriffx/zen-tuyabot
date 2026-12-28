@@ -19,8 +19,8 @@ def _cookie_secure() -> bool:
     return settings_service.get_bool("security.cookie_secure")
 
 
-def _set_session_cookie(response: Response, token: str) -> None:
-    max_age = settings_service.get_int("security.session_ttl_hours") * 3600
+def set_session_cookie(response: Response, token: str, *, ttl_hours: int) -> None:
+    max_age = ttl_hours * 3600
     response.set_cookie(
         SESSION_COOKIE,
         token,
@@ -99,7 +99,7 @@ async def login(payload: dict[str, Any], request: Request, response: Response) -
         user["id"], ttl_hours=ttl, ip=ip, user_agent=request.headers.get("user-agent", "")
     )
     web_users.touch_login(user["id"])
-    _set_session_cookie(response, token)
+    set_session_cookie(response, token, ttl_hours=ttl)
 
     audit.write(
         "web", user["id"], user["username"], "auth.login",
@@ -165,7 +165,7 @@ async def change_password(
 
     revoked = sessions.revoke_all(principal.actor_id, except_token=tuyabot_session)
     assert tuyabot_session is not None
-    _set_session_cookie(response, tuyabot_session)  # refresh the CSRF cookie for the kept session
+    set_session_cookie(response, tuyabot_session, ttl_hours=settings_service.get_int("security.session_ttl_hours"))
 
     audit.write(
         "web", principal.actor_id, principal.label, "auth.password_change",

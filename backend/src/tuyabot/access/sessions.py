@@ -87,7 +87,7 @@ def resolve(token: str, *, idle_minutes: int = 60) -> dict | None:
         if _parse(session["expires_at"]) <= now:
             return None
         last_seen = _parse(session["last_seen_at"])
-        if now - last_seen > timedelta(minutes=idle_minutes):
+        if idle_minutes > 0 and now - last_seen > timedelta(minutes=idle_minutes):
             return None
 
         if (now - last_seen).total_seconds() >= TOUCH_INTERVAL_SECONDS:
